@@ -18,8 +18,8 @@
 export default class FormattingService {
   static UNITS = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
 
-   
-  static LONG_MAX: number = 9223372036854775807;
+  // Long.MAX_VALUE as the JSON parser reads it: the nearest double, 2^63.
+  static LONG_MAX: number = 2 ** 63;
   static NO_TIMESTAMP: number = -9223372036854776000;
 
   static format(value: any, jfrType: string) {

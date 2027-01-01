@@ -41,7 +41,8 @@
     <properties>
         <mainClass>cafe.jeffrey.volumescheduler.VolumeSchedulerApplication</mainClass>
         <finalName>volume-scheduler</finalName>
-        <native-maven-plugin.version>1.1.16</native-maven-plugin.version>
+        <!-- Needs GraalVM 25.0.2 or newer: its reachability metadata is refused by 25.0.1. -->
+        <native-maven-plugin.version>1.1.21</native-maven-plugin.version>
     </properties>
 
     <dependencies>

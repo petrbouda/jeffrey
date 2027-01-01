@@ -161,7 +161,7 @@ export default class ProtoWireReader {
       return hi * TWO_POW_32 + lo;
     }
     // Negative: the magnitude is the two's complement of the 64 bits
-    let magnitudeLo = (~lo + 1) >>> 0;
+    const magnitudeLo = (~lo + 1) >>> 0;
     let magnitudeHi = ~hi >>> 0;
     if (magnitudeLo === 0) {
       magnitudeHi = (magnitudeHi + 1) >>> 0;

@@ -115,7 +115,7 @@ const highlightTop = computed(() => `${VIEWER_PADDING_Y_PX + (line.value - 1) * 
 
 async function openSource(payload: ViewSourcePayload): Promise<void> {
   let content: string;
-  let decompiledFlag = false;
+  let decompiledFlag: boolean;
   try {
     const { target, reason } = await IdeTargetService.resolve(payload.profileId, payload.fqn);
     if (!target) {

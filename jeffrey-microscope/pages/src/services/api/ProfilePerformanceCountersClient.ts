@@ -90,7 +90,7 @@ export default class ProfilePerformanceCountersClient extends BaseProfileClient 
           return counter.value;
         }
 
-        let durationInNanos = 0;
+        let durationInNanos: number;
         // Special case for lastEntryTime and lastExitTime counters (in milliseconds)
         if (counter.key.endsWith('.lastEntryTime') || counter.key.endsWith('.lastExitTime')) {
           durationInNanos = duration * 1_000;

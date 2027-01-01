@@ -47,7 +47,7 @@ jobs:
             module: build/build-provisioner
             phase: verify
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-java@v6
         with:

@@ -46,14 +46,14 @@ jeffrey-microscope/pages/
 
 ### Prerequisites
 
-- Node.js (v16 or higher)
-- npm or yarn
+- Node.js 24 (22.22.2 or newer also works)
+- npm
 
 ### Installation
 
 ```bash
-# Install dependencies
-npm install
+# Install the locked dependencies
+npm ci
 
 # Start development server
 npm run dev

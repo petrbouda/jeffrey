@@ -20,7 +20,6 @@ jeffrey-microscope/pages/lerna-debug.log*
 
 # dependencies
 jeffrey-microscope/pages/node_modules
-jeffrey-microscope/pages/package-lock.json
 jeffrey-microscope/pages/yarn.lock
 
 jeffrey-microscope/pages/.DS_Store
@@ -42,7 +41,6 @@ jeffrey-microscope/pages/*.njsproj
 jeffrey-microscope/pages/*.sln
 jeffrey-microscope/pages/*.sw?
 
-package-lock.json
 /node_modules/*
 /.profileconfig.json
 

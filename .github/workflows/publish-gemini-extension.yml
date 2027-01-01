@@ -60,7 +60,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       # Development material stays on master: the evals are in the package only because
       # `claude plugin eval` reads them from below the plugin root.
