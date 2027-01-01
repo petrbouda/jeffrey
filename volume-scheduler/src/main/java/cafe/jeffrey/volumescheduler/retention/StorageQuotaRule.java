@@ -98,8 +98,7 @@ record StorageQuotaRule(long budgetBytes) implements RetentionRule {
                 toDelete.add(file);
                 projected -= file.size();
             }
-            if (!toDelete.isEmpty()) {
-                pass.deleteFiles(session, toDelete);
+            if (pass.deleteFiles(session, toDelete)) {
                 LOG.info("Trimmed recordings from a newest session to reclaim storage: {} session_id={} count={}",
                         pass.logScope(), session.id(), toDelete.size());
             }

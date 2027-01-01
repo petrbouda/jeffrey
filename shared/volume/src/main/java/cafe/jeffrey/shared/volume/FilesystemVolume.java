@@ -92,7 +92,8 @@ public final class FilesystemVolume implements WritableVolume {
         }
         List<VolumeEntry> entries = new ArrayList<>();
         try (Stream<Path> children = Files.list(dir)) {
-            children.forEach(child -> describeListed(directory.resolve(child.getFileName().toString()), child)
+            children.forEach(child -> directory.listedChild(child.getFileName().toString())
+                    .flatMap(path -> describeListed(path, child))
                     .ifPresent(entries::add));
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot list a volume directory: path=" + dir, e);

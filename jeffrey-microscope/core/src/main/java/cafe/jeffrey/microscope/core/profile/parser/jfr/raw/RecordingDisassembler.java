@@ -128,6 +128,9 @@ public abstract class RecordingDisassembler implements JfrChunkConstants {
 
                 // Parse chunk size from header
                 long chunkSize = parseChunkSize(headerBytes);
+                if (!holdsItsHeader(chunkSize, chunkIndex)) {
+                    break;
+                }
                 long remainingBytes = chunkSize - CHUNK_HEADER_SIZE;
 
                 LOG.trace("Processing chunk {} with size {} bytes", chunkIndex, chunkSize);
@@ -199,6 +202,9 @@ public abstract class RecordingDisassembler implements JfrChunkConstants {
                 buffer.flip();
                 long chunkSize = parseChunkSize(buffer);
                 buffer.clear();
+                if (!holdsItsHeader(chunkSize, chunkIndex)) {
+                    break;
+                }
 
                 // If chunk extends beyond file, truncate to remaining bytes
                 long remainingInFile = recordingSize - chunkStart;
@@ -275,6 +281,28 @@ public abstract class RecordingDisassembler implements JfrChunkConstants {
 
         return size;
     }
+
+    /**
+     * Whether a chunk's size can be walked past. A JVM writes the size when it closes the chunk, so
+     * one killed while recording leaves zero there. Where such a chunk ends is unknown, which ends the
+     * walk: the chunks before it are kept.
+     *
+     * @throws JfrChunkParsingException when it is the first chunk, since nothing was recorded whole
+     */
+    private static boolean holdsItsHeader(long chunkSize, int chunkIndex) {
+        if (chunkSize >= CHUNK_HEADER_SIZE) {
+            return true;
+        }
+        if (chunkIndex == 0) {
+            throw new JfrChunkParsingException("The recording holds no finished chunk, its JVM was probably "
+                    + "killed while writing the first one: chunkSize=" + chunkSize);
+        }
+        LOG.warn("Chunk was never finished, dropping it and what follows: chunkIndex={} claimedSize={}",
+                chunkIndex, chunkSize);
+        chunkDropped(chunkIndex, CHUNK_HEADER_SIZE);
+        return false;
+    }
+
     /**
      * A chunk header that could not be read ends the walk, so this chunk and every chunk after it is
      * absent from the profile. Said out loud because nothing downstream can tell that shortened

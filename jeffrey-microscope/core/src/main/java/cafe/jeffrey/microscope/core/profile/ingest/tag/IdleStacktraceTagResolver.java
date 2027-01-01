@@ -17,7 +17,6 @@
 
 package cafe.jeffrey.microscope.core.profile.ingest.tag;
 
-import jdk.jfr.consumer.RecordedClass;
 import jdk.jfr.consumer.RecordedFrame;
 import jdk.jfr.consumer.RecordedMethod;
 import jdk.jfr.consumer.RecordedStackTrace;
@@ -25,10 +24,16 @@ import cafe.jeffrey.microscope.core.profile.model.FrameType;
 import cafe.jeffrey.microscope.core.profile.model.StacktraceTag;
 
 import java.util.List;
+import java.util.Map;
 
 public class IdleStacktraceTagResolver implements StacktraceTagResolver {
 
     private static final String UNSAFE_CLASS = "jdk.internal.misc.Unsafe";
+
+    /** The method each JDK pool parks a worker in while it has no task, by the pool's class. */
+    private static final Map<String, String> TASK_WAITS = Map.of(
+            "java.util.concurrent.ThreadPoolExecutor", "getTask",
+            "java.util.concurrent.ForkJoinPool", "awaitWork");
 
     @Override
     public StacktraceTag apply(RecordedStackTrace stacktrace) {
@@ -47,7 +52,7 @@ public class IdleStacktraceTagResolver implements StacktraceTagResolver {
             if (frameType.isJavaFrame()) {
                 String className = frame.getMethod().getType().getName();
                 if (className.equals(UNSAFE_CLASS)) {
-                    return findExecutor(frames, i);
+                    return isWaitingForTask(frames, i);
                 }
                 return false;
             }
@@ -56,36 +61,22 @@ public class IdleStacktraceTagResolver implements StacktraceTagResolver {
         return false;
     }
 
-    private static boolean findExecutor(List<RecordedFrame> frames, int index) {
+    /**
+     * Whether the thread is parked in the executor's own wait for the next task. A task that blocks
+     * is parked below an executor too, but above its {@code runWorker}: that is work waiting, not an
+     * idle thread, and no task ever runs above the wait.
+     */
+    private static boolean isWaitingForTask(List<RecordedFrame> frames, int index) {
         for (int i = index; i < frames.size(); ++i) {
             RecordedFrame frame = frames.get(i);
-            FrameType frameType = FrameType.fromCode(frame.getType());
-
-            if (frameType.isJavaFrame()) {
-                RecordedMethod method = frame.getMethod();
-                RecordedClass clazz = method.getType();
-
-                // Cannot leave the `java.util.concurrent` package
-                if (clazz.getName().startsWith("java.util.concurrent")) {
-                    if (matchesForkJoinPool(clazz) || matchesExecutor(clazz)) {
-                        return true;
-                    }
-                }
-            } else {
-                // We reached non-java frame and the executor was not found
+            if (!FrameType.fromCode(frame.getType()).isJavaFrame()) {
                 return false;
             }
+            RecordedMethod method = frame.getMethod();
+            if (method.getName().equals(TASK_WAITS.get(method.getType().getName()))) {
+                return true;
+            }
         }
-
-        // Reached the end of the stack trace and no executor was found
         return false;
-    }
-
-    private static boolean matchesForkJoinPool(RecordedClass clazz) {
-        return clazz.getName().equals("java.util.concurrent.ForkJoinPool");
-    }
-
-    private static boolean matchesExecutor(RecordedClass clazz) {
-        return clazz.getName().endsWith("Executor");
     }
 }

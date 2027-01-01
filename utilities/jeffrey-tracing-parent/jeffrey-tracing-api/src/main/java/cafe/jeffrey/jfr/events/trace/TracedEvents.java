@@ -21,13 +21,14 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
- * The emit shape of a leaf event, written once: guard, {@code begin}, the work, {@code end} on
- * success or {@link AbstractTracedEvent#failed(Throwable) failed} on the exception path,
+ * The emit shape of a leaf event, written once: guard, {@code begin}, the work,
+ * {@link AbstractTracedEvent#failed(Throwable) failed} on the exception path, {@code end},
  * {@code shouldCommit}, fill, {@link AbstractTracedEvent#commitSpan() commitSpan}.
  * <p>
  * Every emitter of a statement or client-call event repeats the same ten lines, and each repeat
- * must remember the same three rules: {@code end()} is not called when the body throws
- * (committing closes the interval itself), fields are filled only inside the
+ * must remember the same three rules: {@code end()} runs before
+ * {@code shouldCommit()} whether the body returned or threw, since an open interval has no duration
+ * to hold against a threshold, fields are filled only inside the
  * {@code shouldCommit()} block so an event under threshold pays nothing for them, and the failure
  * goes through {@code failed(t)} before the rethrow. This class is those rules in one place, so an
  * emit site says only what is specific to it — which event, which work, which fields:
@@ -106,14 +107,14 @@ public final class TracedEvents {
         R result = null;
         try {
             result = body.call();
-            // Deliberately only on the success path: when the body throws, commit() closes the
-            // interval itself, and the failure is what failed(t) records below.
-            event.end();
             return result;
         } catch (Throwable t) {
             event.failed(t);
             throw t;
         } finally {
+            // On both paths, before shouldCommit(): an interval still open has no duration, so under
+            // a threshold every failed operation would read as too short to record.
+            event.end();
             if (event.shouldCommit()) {
                 filler.fill(event, result);
                 event.commitSpan();

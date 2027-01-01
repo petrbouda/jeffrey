@@ -96,12 +96,20 @@ final class RetentionPass {
     }
 
     /**
-     * Deletes a whole session, and its instance's directory with it when that was the last one.
+     * Deletes a whole session, and its instance's directory with it when that was the last one. A
+     * failure is logged and the next pass tries again: one session that cannot be deleted must not
+     * keep the rest of the project on disk.
      *
-     * @return whether it was there to delete; one already gone frees nothing
+     * @return whether it was deleted; one already gone, or not deletable, frees nothing
      */
     boolean deleteSession(RecordingSession session) {
-        SessionDeletion deletion = project.deleteSession(session.id());
+        SessionDeletion deletion;
+        try {
+            deletion = project.deleteSession(session.id());
+        } catch (RuntimeException e) {
+            LOG.warn("Failed to delete session directory: {} session_id={}", logScope(), session.id(), e);
+            return false;
+        }
         if (deletion.deleted()) {
             sessions.remove(session);
             sessionsDeleted++;
@@ -112,17 +120,29 @@ final class RetentionPass {
         return deletion.deleted();
     }
 
-    /** Deletes some files of a session; the session stays, without them. */
-    void deleteFiles(RecordingSession session, List<RecordingSessionFile> files) {
+    /**
+     * Deletes some files of a session; the session stays, without them. A failure is logged and the
+     * next pass tries again.
+     *
+     * @return whether they were deleted
+     */
+    boolean deleteFiles(RecordingSession session, List<RecordingSessionFile> files) {
         if (files.isEmpty()) {
-            return;
+            return false;
         }
         List<String> ids = files.stream()
                 .map(RecordingSessionFile::id)
                 .toList();
-        project.deleteFiles(session.id(), ids);
+        try {
+            project.deleteFiles(session.id(), ids);
+        } catch (RuntimeException e) {
+            LOG.warn("Failed to delete files of a session: {} session_id={} file_ids={}",
+                    logScope(), session.id(), ids, e);
+            return false;
+        }
         filesDeleted += files.size();
         sessions.set(sessions.indexOf(session), session.withoutFiles(ids));
+        return true;
     }
 
     /**

@@ -294,4 +294,25 @@ class RecordingCompressorTest {
                     .orElseThrow();
         }
     }
+
+    @Nested
+    class FailedRecording {
+
+        /** Gone between the listing and its turn, which is one way a recording fails to compress. */
+        @Test
+        void doesNotKeepTheOthersFromTheirArchive() throws IOException {
+            Path vanished = write(session, "rec-20260220-120000+0000.jfr");
+            write(session, "rec-20260220-121500+0000.jfr");
+            endTheSession();
+            RecordingSession listed = project().sessions().stream()
+                    .filter(candidate -> candidate.id().equals(SESSION_ID))
+                    .findFirst()
+                    .orElseThrow();
+            Files.delete(vanished);
+
+            assertEquals(1, compressor.compress(listed));
+
+            assertEquals(List.of("rec-20260220-121500+0000.jfr.lz4"), names(session));
+        }
+    }
 }
