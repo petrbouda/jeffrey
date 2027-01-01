@@ -79,6 +79,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue';
+import { highlightMatches } from '@shared/services/Highlight';
 
 interface SelectItem {
   label: string;
@@ -139,12 +140,7 @@ const filteredItems = computed(() => {
   return props.items.filter(item => item.label.toLowerCase().includes(query));
 });
 
-const highlightMatch = (text: string): string => {
-  if (!searchQuery.value) {return text;}
-  const query = searchQuery.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const regex = new RegExp(`(${query})`, 'gi');
-  return text.replace(regex, '<strong class="highlight">$1</strong>');
-};
+const highlightMatch = (text: string): string => highlightMatches(text, searchQuery.value);
 
 const toggleDropdown = () => {
   if (isOpen.value) {

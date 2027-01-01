@@ -31,6 +31,16 @@ export function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+const BARE_FORMATTING_TAG = /&lt;(\/?(?:p|ul|li|b|br))&gt;/g;
+
+/**
+ * Escapes text that brings its own paragraphs, such as an analysis rule's, which also quotes values
+ * out of the recording. Only bare formatting tags survive; one with an attribute is text.
+ */
+export function escapeKeepingParagraphs(value: string): string {
+  return escapeHtml(value).replace(BARE_FORMATTING_TAG, '<$1>');
+}
+
 /**
  * Escapes text going into a double-quoted attribute value, where a bare quote would end the
  * attribute early.

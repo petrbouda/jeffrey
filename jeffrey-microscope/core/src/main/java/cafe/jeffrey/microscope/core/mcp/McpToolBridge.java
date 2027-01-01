@@ -35,6 +35,8 @@ import cafe.jeffrey.microscope.mcp.server.ToolExecutionException;
 import io.modelcontextprotocol.modern.McpSchema;
 import io.modelcontextprotocol.modern.server.McpRequestContext;
 import io.modelcontextprotocol.modern.server.McpSyncResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 
@@ -56,6 +58,8 @@ final class McpToolBridge {
 
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {
     };
+
+    private static final Logger LOG = LoggerFactory.getLogger(McpToolBridge.class);
 
     private McpToolBridge() {
     }
@@ -100,7 +104,8 @@ final class McpToolBridge {
             McpToolProvider toolset, McpRequestContext context, McpSchema.CallToolRequest request,
             McpProgressSink sink) {
         JsonNode arguments = Json.toTree(request.arguments());
-        McpCallContext callContext = toCallContext(context, request, sink);
+        String binding = CallBinding.of(request.name(), arguments);
+        McpCallContext callContext = toCallContext(context, answersTo(binding, request), sink);
         McpToolOutcome outcome;
         try {
             outcome = toolset.call(request.name(), arguments, callContext);
@@ -119,7 +124,7 @@ final class McpToolBridge {
         }
         return switch (outcome) {
             case McpToolResult result -> toCallToolResult(result);
-            case McpToolOutcome.InputRequired inputRequired -> toInputRequired(inputRequired, request.name());
+            case McpToolOutcome.InputRequired inputRequired -> toInputRequired(inputRequired, binding);
         };
     }
 
@@ -134,7 +139,7 @@ final class McpToolBridge {
     }
 
     private static McpSchema.InputRequiredResult toInputRequired(
-            McpToolOutcome.InputRequired inputRequired, String toolName) {
+            McpToolOutcome.InputRequired inputRequired, String binding) {
         McpSchema.InputRequiredResult.Builder builder = McpSchema.InputRequiredResult.builder();
         inputRequired.requests().forEach((key, request) -> {
             switch (request) {
@@ -143,9 +148,24 @@ final class McpToolBridge {
                         .build());
             }
         });
-        // The requestState is a server-sealed echo the SDK verifies on the retry; Jeffrey reconstructs
-        // from the re-sent arguments and answers, so the tool name is marker enough.
-        return builder.requestState(toolName).build();
+        // Sealed by the SDK on the way out and opened on the retry, which answersTo compares
+        return builder.requestState(binding).build();
+    }
+
+    /**
+     * The answers a retry carries, when they answer a question this very call asked: the same tool
+     * with the same arguments. Any others are left out, so the tool asks about what it is now told
+     * to do.
+     */
+    private static Map<String, Object> answersTo(String binding, McpSchema.CallToolRequest request) {
+        if (request.inputResponses() == null || request.inputResponses().isEmpty()) {
+            return Map.of();
+        }
+        if (!binding.equals(request.requestState())) {
+            LOG.warn("Ignored answers given to a question about another call: tool={}", request.name());
+            return Map.of();
+        }
+        return request.inputResponses();
     }
 
     private static McpSchema.CallToolResult errorResult(String message) {
@@ -156,10 +176,10 @@ final class McpToolBridge {
     }
 
     private static McpCallContext toCallContext(
-            McpRequestContext context, McpSchema.CallToolRequest request, McpProgressSink sink) {
+            McpRequestContext context, Map<String, Object> answers, McpProgressSink sink) {
         return new McpCallContext(
                 clientCapabilities(context),
-                inputResponses(request.inputResponses()),
+                inputResponses(answers),
                 McpTraceContext.from(Json.toTree(context.meta())),
                 sink);
     }
