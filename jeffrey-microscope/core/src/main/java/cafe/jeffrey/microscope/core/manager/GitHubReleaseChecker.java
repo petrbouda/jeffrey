@@ -41,7 +41,7 @@ public class GitHubReleaseChecker {
     private static final String GITHUB_API_URL =
             "https://api.github.com/repos/petrbouda/jeffrey/releases/latest";
 
-    private static final String GITHUB_DOWNLOAD_ASSET = "jeffrey.jar";
+    private static final String GITHUB_DOWNLOAD_ASSET = "microscope.jar";
 
     private static final Duration CACHE_TTL = Duration.ofHours(24);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(5);
@@ -62,12 +62,16 @@ public class GitHubReleaseChecker {
     private volatile Instant lastChecked;
 
     public GitHubReleaseChecker(ObjectMapper objectMapper, Clock clock, boolean enabled) {
+        this(objectMapper, clock, enabled, HttpClient.newBuilder()
+                .connectTimeout(REQUEST_TIMEOUT)
+                .build());
+    }
+
+    GitHubReleaseChecker(ObjectMapper objectMapper, Clock clock, boolean enabled, HttpClient httpClient) {
         this.objectMapper = objectMapper;
         this.clock = clock;
         this.enabled = enabled;
-        this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(REQUEST_TIMEOUT)
-                .build();
+        this.httpClient = httpClient;
     }
 
     public Optional<UpdateCheckResult> check(String currentVersion) {

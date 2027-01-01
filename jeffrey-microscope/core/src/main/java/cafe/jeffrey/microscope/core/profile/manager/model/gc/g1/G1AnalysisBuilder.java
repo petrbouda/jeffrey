@@ -168,7 +168,12 @@ public class G1AnalysisBuilder implements RecordBuilder<GenericRecord, G1Analysi
         if (name == null) {
             return;
         }
-        phases.computeIfAbsent(name, key -> new PhaseAcc(level)).add(record.duration().toNanos());
+        phases.computeIfAbsent(name, key -> new PhaseAcc(level)).add(durationNanos(record));
+    }
+
+    /** An event recorded without a duration holds none rather than a zero, and still happened. */
+    private static long durationNanos(GenericRecord record) {
+        return record.duration() == null ? 0 : record.duration().toNanos();
     }
 
     private void onHeapSummary(ObjectNode fields, GenericRecord record) {
@@ -225,14 +230,14 @@ public class G1AnalysisBuilder implements RecordBuilder<GenericRecord, G1Analysi
     private void onSystemGc(ObjectNode fields, GenericRecord record) {
         systemGcs.add(new SystemGcEntry(
                 record.timestampFromStart().toMillis(),
-                record.duration().toNanos(),
+                durationNanos(record),
                 Json.readBoolean(fields, INVOKED_CONCURRENT_FIELD)));
     }
 
     private void onGcLocker(ObjectNode fields, GenericRecord record) {
         gcLockers.add(new GcLockerEntry(
                 record.timestampFromStart().toMillis(),
-                record.duration().toNanos(),
+                durationNanos(record),
                 Math.max(0, Json.readInt(fields, LOCK_COUNT_FIELD)),
                 Math.max(0, Json.readInt(fields, STALL_COUNT_FIELD))));
     }

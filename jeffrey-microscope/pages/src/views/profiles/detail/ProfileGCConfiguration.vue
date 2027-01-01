@@ -56,12 +56,12 @@
             <i
               class="bi"
               :class="
-                configData?.collector.explicitGCConcurrent
+                configData?.collector.isExplicitGCConcurrent
                   ? 'bi-check-circle text-success'
                   : 'bi-x-circle text-danger'
               "
             ></i>
-            {{ configData?.collector.explicitGCConcurrent ? 'Enabled' : 'Disabled' }}
+            {{ configData?.collector.isExplicitGCConcurrent ? 'Enabled' : 'Disabled' }}
           </span>
         </div>
         <div class="config-item">
@@ -70,12 +70,12 @@
             <i
               class="bi"
               :class="
-                configData?.collector.explicitGCDisabled
+                configData?.collector.isExplicitGCDisabled
                   ? 'bi-check-circle text-success'
                   : 'bi-x-circle text-danger'
               "
             ></i>
-            {{ configData?.collector.explicitGCDisabled ? 'Yes' : 'No' }}
+            {{ configData?.collector.isExplicitGCDisabled ? 'Yes' : 'No' }}
           </span>
         </div>
         <div class="config-item">
