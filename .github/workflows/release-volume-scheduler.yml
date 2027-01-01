@@ -39,6 +39,10 @@ on:
         required: true
         type: string
 
+# One release at a time, so that two runs of one version cannot both find it free
+concurrency:
+  group: release-volume-scheduler
+
 env:
   IMAGE: petrbouda/volume-scheduler
 
@@ -61,6 +65,29 @@ jobs:
         fi
         echo "VERSION=${VERSION}" >> $GITHUB_OUTPUT
         echo "Releasing Volume Scheduler ${VERSION}"
+
+    # A published version never changes: whoever pulls it again must get the same image. Checked here,
+    # before anything is built; a release that failed half-way is finished with "Re-run failed jobs",
+    # which does not come back to this job. An answer that is neither yes nor no stops the release.
+    - name: Refuse a version that is already released
+      env:
+        VERSION: ${{ steps.resolve.outputs.VERSION }}
+        REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+      run: |
+        TAG="volume-scheduler-v${VERSION}"
+        FOUND=$(git ls-remote --tags "${REPOSITORY_URL}" "refs/tags/${TAG}")
+        if [[ -n "${FOUND}" ]]; then
+          echo "ERROR: tag ${TAG} already exists; release a new version" >&2
+          exit 1
+        fi
+
+        STATUS=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 \
+          "https://hub.docker.com/v2/repositories/${IMAGE}/tags/${VERSION}")
+        case "${STATUS}" in
+          404) echo "${IMAGE}:${VERSION} is free" ;;
+          200) echo "ERROR: ${IMAGE}:${VERSION} is already published; release a new version" >&2; exit 1 ;;
+          *) echo "ERROR: Docker Hub answered ${STATUS} for ${IMAGE}:${VERSION}" >&2; exit 1 ;;
+        esac
 
   # The service's part of the reactor only (shared modules + volume-scheduler), with its tests:
   # nothing is pushed unless they pass.

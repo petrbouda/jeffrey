@@ -57,9 +57,10 @@ jobs:
       - name: Set version
         run: mvn versions:set -DnewVersion=${{ inputs.version }} -DprocessAllModules=true -P release
 
-      - name: Stage artifacts into local staging repository
+      # Runs every library's tests as well: a failure ends the run before anything leaves the runner
+      - name: Test and stage artifacts into local staging repository
         run: |
-          mvn -P release --batch-mode deploy -DskipTests \
+          mvn -P release --batch-mode deploy \
             -DaltDeploymentRepository=local::file:$PWD/target/staging-deploy
 
       - name: Sign and deploy to Maven Central with JReleaser
