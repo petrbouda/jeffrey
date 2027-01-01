@@ -146,6 +146,21 @@ describe('timeseriesOption', () => {
     ]);
   });
 
+  it('draws the reference lines on the main chart, in the unit of its axis', () => {
+    const series = seriesOf(
+      chart({
+        axes: [{ title: 'Time', format: AxisFormatType.DURATION_IN_NANOS }],
+        referenceLines: [{ label: 'p99', value: 5_000_000 }]
+      })
+    );
+    expect(series).toHaveLength(3);
+    expect(series[2]).toMatchObject({
+      xAxisIndex: 0,
+      yAxisIndex: 0,
+      markLine: { data: [{ name: 'p99 5ms', yAxis: 5_000_000 }] }
+    });
+  });
+
   it('formats each tooltip value in the unit of its series, and none while a marker shows its own', () => {
     let suppressed = false;
     const option = timeseriesOption(

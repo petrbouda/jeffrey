@@ -185,7 +185,8 @@ public class GCOverviewEventBuilder implements RecordBuilder<GenericRecord, GCOv
         maxPauseTime = Math.max(maxPauseTime, longestPauseNanos);
         pauseTimesHistogram.recordValue(pauseNanos);
 
-        distributionCollector.record(pauseNanos / NANOS_IN_MILLI);
+        // Rounded up: a pause of 5.4 ms is over 5 ms, so it belongs to the range that starts there
+        distributionCollector.record(Math.ceilDiv(pauseNanos, NANOS_IN_MILLI));
 
         long seconds = record.timestampFromStart().toSeconds();
         executionTimeSerie.updateValue(seconds, -1, first -> Math.max(first, durationInNanos));
@@ -293,6 +294,7 @@ public class GCOverviewEventBuilder implements RecordBuilder<GenericRecord, GCOv
                 oldCollections,
                 fullCollections,
                 maxPauseTime,
+                pauseTimesHistogram.getValueAtPercentile(50.0),
                 pauseTimesHistogram.getValueAtPercentile(95.0),
                 pauseTimesHistogram.getValueAtPercentile(99.0),
                 totalMemoryFreed,

@@ -34,6 +34,7 @@
       <HttpTimeseries
         :response-time-data="data.responseTimeSerie.data || []"
         :request-count-data="data.requestCountSerie.data || []"
+        :header="data.header"
       />
 
       <!-- HTTP Endpoints List -->

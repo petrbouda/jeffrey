@@ -31,6 +31,9 @@ public class SimpleTimeDistributionCollector {
 
     private static final BigDecimal ZERO_SCALED = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
+    /** The upper bound of a last range without an end. */
+    private static final int OPEN_END = Integer.MAX_VALUE;
+
     private final long[] values;
     private final int[] buckets;
     private final String[] labels;
@@ -69,7 +72,9 @@ public class SimpleTimeDistributionCollector {
 
         for (int i = 0; i < buckets.length; i++) {
             BigDecimal percentage = total > 0 ? bigDecimal((double) values[i] / total * 100) : ZERO_SCALED;
-            bucketList.add(new GCPauseBucket(labels[i], values[i], percentage));
+            long from = i == 0 ? 0 : buckets[i - 1];
+            Long to = buckets[i] == OPEN_END ? null : (long) buckets[i];
+            bucketList.add(new GCPauseBucket(labels[i], from, to, values[i], percentage));
         }
 
         return new GCPauseDistribution(bucketList);

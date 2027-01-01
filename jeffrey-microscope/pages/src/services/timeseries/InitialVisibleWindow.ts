@@ -69,3 +69,22 @@ export function clampWindow(
   }
   return { start, end: start + maxSpan };
 }
+
+/**
+ * The window after zooming by `factor` around a time that keeps its place: below 1 zooms in, above 1
+ * out. It stays inside the data and gets no shorter than `minSpan`, unless it already was.
+ */
+export function zoomWindow(
+  current: VisibleWindow,
+  around: number,
+  factor: number,
+  data: { min: number; max: number },
+  minSpan: number
+): VisibleWindow {
+  const span = current.end - current.start;
+  const shortest = Math.min(minSpan, span);
+  const zoomed = Math.min(Math.max(span * factor, shortest), data.max - data.min);
+  const share = span > 0 ? (around - current.start) / span : 0;
+  const start = Math.min(Math.max(around - share * zoomed, data.min), data.max - zoomed);
+  return { start, end: start + zoomed };
+}

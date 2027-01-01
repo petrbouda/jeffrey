@@ -38,6 +38,10 @@
 
     <!-- Pause Distribution Tab -->
     <div v-show="activeTab === 'distribution'">
+      <ChartDescription
+        shows="Pauses per range of duration, with the median and the 95th and 99th percentile. A pause target the recording names is marked too."
+        use-case="Ranges past the target are red. A p99 far from the median means a few collections stop the application much longer than the rest."
+      />
       <div class="chart-container">
         <ChartView :option="distributionOption" :height="CHART_HEIGHT" />
       </div>
@@ -287,11 +291,11 @@
       />
       <template v-else>
         <ChartDescription
-          shows="Surviving bytes at each survivor age, one stacked bar per young collection."
-          use-case="Objects drifting toward the top of the stack are about to be promoted — a tall, top-heavy stack signals premature promotion."
+          shows="Surviving bytes at each survivor age, one column per young collection; a stronger color means more bytes."
+          use-case="Color that climbs to the top rows is data that keeps surviving and is copied at every collection until it is promoted."
         />
         <div class="chart-container">
-          <ChartView :option="tenuringOption" :height="CHART_HEIGHT" />
+          <ChartView :option="tenuringChart" :height="CHART_HEIGHT" renderer="canvas" />
         </div>
 
         <DataTable class="mt-4">
@@ -919,7 +923,8 @@ import FeatureType from '@/services/api/model/FeatureType';
 import { useRoute } from 'vue-router';
 import ChartView from '@shared/components/ChartView.vue';
 import DonutWithLegend, { type DonutChartData } from '@shared/components/DonutWithLegend.vue';
-import { columnOption, stackedBytesOption } from '@shared/charts/barOptions';
+import { pauseDistributionOption } from '@/services/gc/PauseDistributionOption';
+import { tenuringOption } from '@/services/gc/TenuringOption';
 import ChartColors from '@shared/services/ChartColors';
 import PageHeader from '@shared/components/layout/PageHeader.vue';
 import GCMetricsStatsRow from '@/components/gc/GCMetricsStatsRow.vue';
@@ -1207,19 +1212,14 @@ const showConcurrentEventDetails = (event: ConcurrentEvent) => {
   showEventDetailsModal.value = true;
 };
 
+const pauseTarget = ref<number>();
+
 const distributionOption = computed(() =>
-  columnOption({
-    bars: (gcOverviewData.value?.pauseDistribution?.buckets ?? []).map(bucket => ({
-      label: bucket.range,
-      value: bucket.count
-    })),
-    seriesName: 'GC Events',
-    color: ChartColors.chartColor('color-accent-blue'),
-    categoryTitle: 'Pause Time Range',
-    valueTitle: 'Number of Events',
-    format: value => `${value} events`,
-    showValues: true
-  })
+  pauseDistributionOption(
+    gcOverviewData.value?.pauseDistribution?.buckets ?? [],
+    gcOverviewData.value?.header,
+    pauseTarget.value
+  )
 );
 
 const formatShare = (percent: number): string => `${percent.toFixed(1)}%`;
@@ -1306,25 +1306,7 @@ const loadTenuringData = async () => {
   }
 };
 
-// Surviving bytes per survivor age, one bar per collection. Each distinct age is a series, so that
-// the ages stack; the GC id is the category.
-const tenuringOption = computed(() => {
-  const gcs = tenuringData.value?.gcs ?? [];
-  const ages = [...new Set(gcs.flatMap(gc => gc.buckets.map(bucket => bucket.age)))].sort(
-    (a, b) => a - b
-  );
-  return stackedBytesOption({
-    categories: gcs.map(gc => String(gc.gcId)),
-    series: ages.map(age => ({
-      name: `Age ${age}`,
-      values: gcs.map(gc => gc.buckets.find(bucket => bucket.age === age)?.sizeBytes ?? 0)
-    })),
-    categoryTitle: 'GC ID',
-    valueTitle: 'Surviving Bytes',
-    formatAxis: value => FormattingService.formatBytesShort(value),
-    format: value => FormattingService.formatBytes(value)
-  });
-});
+const tenuringChart = computed(() => tenuringOption(tenuringData.value?.gcs ?? []));
 
 const loadIhopData = async () => {
   if (ihopData.value) {
@@ -1382,6 +1364,16 @@ watch(activeTab, newId => {
 });
 
 // Load data on component mount
+// The distribution is worth showing without its target, so a failure stays in the console.
+const loadPauseTarget = async (gcClient: ProfileGCClient) => {
+  try {
+    const { collector } = await gcClient.getConfiguration();
+    pauseTarget.value = collector.pauseTarget ?? undefined;
+  } catch (err) {
+    console.error('Error loading the GC pause target:', err);
+  }
+};
+
 // Load GC data from API
 const loadGCData = async () => {
   try {
@@ -1395,6 +1387,7 @@ const loadGCData = async () => {
 
     // Load overview data from API
     gcOverviewData.value = await client.getOverview();
+    loadPauseTarget(client);
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Unknown error occurred';
     console.error('Error loading GC data:', err);

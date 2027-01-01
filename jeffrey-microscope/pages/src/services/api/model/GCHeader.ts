@@ -24,6 +24,7 @@ export default class GCHeader {
     public oldCollections: number,
     public fullCollections: number,
     public maxPauseTime: number,
+    public p50PauseTime: number,
     public p95PauseTime: number,
     public p99PauseTime: number,
     public totalMemoryFreed: number,

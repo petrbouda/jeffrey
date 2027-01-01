@@ -20,8 +20,9 @@
   <div v-if="hasRenderableData" v-show="!isLoading" class="time-series-chart">
     <div class="chart-content">
       <!-- The main chart above, the navigator of the whole recording below it -->
-      <div class="chart-canvas">
+      <div class="chart-canvas" @wheel="onWheel">
         <ChartView
+          ref="chartView"
           :option="option"
           :height="TIMESERIES_HEIGHT"
           @datazoom="onZoom"
@@ -43,6 +44,7 @@
         <span class="time-label-start">{{ timeConverter.formatTime(bounds.min) }}</span>
         <span class="time-label-center">
           Showing: {{ timeConverter.formatTimeRange(visibleWindow.start, visibleWindow.end) }}
+          <span class="zoom-hint">Shift + scroll to zoom</span>
         </span>
         <span class="time-label-end">{{ timeConverter.formatTime(bounds.max) }}</span>
       </div>
@@ -76,12 +78,15 @@ import TimeConverter, { type TimeUnit } from '@/services/timeseries/TimeConverte
 import {
   clampWindow,
   initialVisibleWindow,
+  zoomWindow,
   type VisibleWindow
 } from '@/services/timeseries/InitialVisibleWindow';
 import {
+  MAIN_CHART_BOTTOM,
   TIMESERIES_HEIGHT,
   timeseriesOption,
   windowOfPercent,
+  type ReferenceLine,
   type TimeseriesKind,
   type TimeseriesLine,
   type ValueAxis
@@ -133,6 +138,7 @@ const props = defineProps<{
   zoomEnabled?: boolean; // Whether to emit time range updates on brush selection
   graphUpdater?: GraphUpdater; // Optional: When provided, component manages data internally
   fixedWindowMinutes?: number; // Optional: When provided, selection window is fixed to this many minutes
+  referenceLines?: ReferenceLine[]; // Optional: horizontal lines at values of the primary series
   xAnnotations?: ChartAnnotation[]; // Optional: vertical event markers on the main chart
 }>();
 
@@ -202,6 +208,12 @@ const SELECTION_DEBOUNCE_MILLIS = 300;
 /** A selection covering more than this share of the recording counts as the whole of it. */
 const WHOLE_RANGE_SHARE = 0.99;
 const SHORTEST_SPAN_MILLIS = 1000;
+/** The wheel stops zooming in here, where a chart with a point per second has nothing more to show. */
+const SHORTEST_WHEEL_SPAN_MILLIS = 2000;
+/** How much one pixel of scrolling zooms, and the most a single event may count for. */
+const WHEEL_SENSITIVITY = 0.002;
+const MAX_WHEEL_STEP = 120;
+const PIXELS_PER_WHEEL_LINE = 40;
 const MARKER_TOOLTIP_OFFSET = 14;
 
 // Colors
@@ -346,19 +358,51 @@ const reportSelection = (isZoomed: boolean): void => {
 // The slider was dragged: the chart follows at once, the flamegraph and the parent after a pause.
 const onZoom = (event: object): void => {
   const { start, end } = event as { start: number; end: number };
+  selectWindow(windowOfPercent(start, end, bounds.value));
+};
+
+const selectWindow = (selected: VisibleWindow): void => {
   const maxSpan = props.fixedWindowMinutes
     ? timeConverter.value.getVisibleRangeFromMinutes(props.fixedWindowMinutes)
     : undefined;
-  visibleWindow.value = clampWindow(
-    windowOfPercent(start, end, bounds.value),
-    bounds.value,
-    maxSpan
-  );
+  visibleWindow.value = clampWindow(selected, bounds.value, maxSpan);
 
   clearPendingSelection();
   if (props.zoomEnabled) {
     selectionTimer = setTimeout(applySelection, SELECTION_DEBOUNCE_MILLIS);
   }
+};
+
+const chartView = ref<InstanceType<typeof ChartView> | null>(null);
+
+// Zooms around the time under the pointer. ECharts has this too, but it takes every scroll over the
+// chart, with Shift or without, and the page would no longer scroll there.
+const onWheel = (event: WheelEvent): void => {
+  const area = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  if (!event.shiftKey || event.clientY - area.top > MAIN_CHART_BOTTOM) {
+    return;
+  }
+  event.preventDefault();
+  const time = chartView.value?.xValueAt(event.clientX - area.left);
+  // Browsers turn a scroll with Shift into a horizontal one.
+  const scrolled = event.deltaY || event.deltaX;
+  if (time === undefined || scrolled === 0) {
+    return;
+  }
+  const pixels =
+    event.deltaMode === WheelEvent.DOM_DELTA_LINE ? scrolled * PIXELS_PER_WHEEL_LINE : scrolled;
+  const step = Math.min(Math.max(pixels, -MAX_WHEEL_STEP), MAX_WHEEL_STEP);
+  const converter = timeConverter.value;
+  const { start, end } = visibleWindow.value;
+  selectWindow(
+    zoomWindow(
+      visibleWindow.value,
+      Math.min(Math.max(converter.fromChartTime(time), start), end),
+      Math.exp(step * WHEEL_SENSITIVITY),
+      bounds.value,
+      converter.fromChartTime(SHORTEST_WHEEL_SPAN_MILLIS)
+    )
+  );
 };
 
 const applySelection = (): void => {
@@ -460,6 +504,7 @@ const option = computed(() =>
     kind: kind.value,
     stacked: props.stacked || false,
     markers: markers.value,
+    referenceLines: props.referenceLines,
     selectionColor: primaryColor,
     tooltipSuppressed: () => hoveredMarker.value !== null
   })
@@ -552,6 +597,12 @@ defineExpose({
   text-align: center;
   font-size: 12px;
   flex: 2;
+}
+
+.zoom-hint {
+  margin-left: 8px;
+  font-size: 11px;
+  color: var(--color-text-light);
 }
 
 .time-label-end {

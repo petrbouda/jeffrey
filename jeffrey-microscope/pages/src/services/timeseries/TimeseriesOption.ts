@@ -45,12 +45,15 @@ const NAVIGATOR_EDGE = 10;
 /** Room above the navigator's highest value for the bar that moves the window. */
 const NAVIGATOR_HEADROOM = 1.2;
 const HANDLE_SIZE = '42%';
+/** Where the main chart ends and the navigator begins, in pixels from the top. */
+export const MAIN_CHART_BOTTOM = NAVIGATOR_TOP;
 export const TIMESERIES_HEIGHT = NAVIGATOR_TOP + NAVIGATOR_HEIGHT + 8;
 
 const MAIN = 0;
 const NAVIGATOR = 1;
 const TICKS = 5;
 const BASE_Z = 2;
+const REFERENCE_Z = 20;
 const SECOND_IN_MILLIS = 1000;
 const POINT_SIZE = 12;
 
@@ -81,6 +84,12 @@ export interface TimeMarker {
   color: string;
 }
 
+/** A horizontal line at a value of the first axis, such as a percentile. */
+export interface ReferenceLine {
+  value: number;
+  label: string;
+}
+
 export interface TimeseriesChart {
   lines: TimeseriesLine[];
   /** One axis, or two when the second series is measured in something else. */
@@ -91,6 +100,7 @@ export interface TimeseriesChart {
   kind: TimeseriesKind;
   stacked: boolean;
   markers: TimeMarker[];
+  referenceLines?: ReferenceLine[];
   selectionColor: string;
   /** Whether the axis tooltip should stay away, as while a marker shows its own. */
   tooltipSuppressed?: () => boolean;
@@ -281,6 +291,44 @@ function series(chart: TimeseriesChart, grid: number): LineOption[] {
   });
 }
 
+/** A series without data that only carries the lines, so that the lines keep their own places. */
+function referenceSeries(chart: TimeseriesChart): LineOption[] {
+  const lines = chart.referenceLines ?? [];
+  if (lines.length === 0) {
+    return [];
+  }
+  const format = chart.axes[0].format;
+  return [
+    {
+      type: 'line',
+      xAxisIndex: MAIN,
+      yAxisIndex: 0,
+      data: [],
+      silent: true,
+      z: REFERENCE_Z,
+      markLine: {
+        silent: true,
+        symbol: 'none',
+        animation: false,
+        lineStyle: { color: ChartColors.chartColor('color-text'), type: 'dashed', width: 1 },
+        data: lines.map(({ value, label }, index) => ({
+          name: `${label} ${formatAxisValue(value, format)}`,
+          yAxis: value,
+          label: {
+            formatter: '{b}',
+            // At alternating ends, as two percentiles are often close to each other.
+            position: index % 2 === 0 ? 'insideEndTop' : 'insideStartTop',
+            color: ChartColors.chartColor('color-text'),
+            backgroundColor: ChartColors.withAlpha(ChartColors.chartColor('color-white'), 0.75),
+            padding: [1, 4],
+            fontSize: 11
+          }
+        }))
+      }
+    }
+  ];
+}
+
 function tooltip(chart: TimeseriesChart): ChartOption['tooltip'] {
   return {
     ...tooltipStyle(),
@@ -381,7 +429,7 @@ export function timeseriesOption(chart: TimeseriesChart): ChartOption {
       }
     ],
     tooltip: tooltip(chart),
-    series: [...series(chart, MAIN), ...series(chart, NAVIGATOR)]
+    series: [...series(chart, MAIN), ...series(chart, NAVIGATOR), ...referenceSeries(chart)]
   };
 }
 

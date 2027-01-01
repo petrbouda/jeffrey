@@ -22,7 +22,7 @@
       ref="chart"
       :option="option"
       :theme="THEME"
-      :init-options="INIT_OPTIONS"
+      :init-options="initOptions"
       :update-options="UPDATE_OPTIONS"
       autoresize
     />
@@ -37,7 +37,7 @@ import '@shared/charts/echarts';
 import { baseTheme } from '@shared/charts/chartTheme';
 
 /**
- * Every ECharts chart is drawn through this component: SVG, resized with its container, and always
+ * Every ECharts chart is drawn through this component: resized with its container, and always
  * drawn from the whole option - what a chart remembers (a zoom, a selection) is the caller's state
  * and part of the option. ECharts' events pass through to the caller's listeners.
  *
@@ -46,14 +46,16 @@ import { baseTheme } from '@shared/charts/chartTheme';
  */
 defineOptions({ inheritAttrs: false });
 
-defineProps<{
+const props = defineProps<{
   option: ChartOption;
   /** In pixels; the width is the container's. */
   height: number;
+  /** SVG unless the chart has so many elements that a page would carry them all. */
+  renderer?: 'svg' | 'canvas';
 }>();
 
 const THEME = baseTheme();
-const INIT_OPTIONS = { renderer: 'svg' } as const;
+const initOptions = { renderer: props.renderer ?? 'svg' } as const;
 const UPDATE_OPTIONS = { notMerge: true };
 
 const container = ref<HTMLDivElement | null>(null);
@@ -77,6 +79,9 @@ onUnmounted(() => observer.disconnect());
 type Action = Parameters<InstanceType<typeof VChart>['dispatchAction']>[0];
 
 defineExpose({
-  dispatchAction: (action: Action) => chart.value?.dispatchAction(action)
+  dispatchAction: (action: Action) => chart.value?.dispatchAction(action),
+  /** The value of the first x axis at a pixel from the left of the chart. */
+  xValueAt: (pixel: number): number | undefined =>
+    chart.value?.convertFromPixel({ xAxisIndex: 0 }, pixel) as number | undefined
 });
 </script>

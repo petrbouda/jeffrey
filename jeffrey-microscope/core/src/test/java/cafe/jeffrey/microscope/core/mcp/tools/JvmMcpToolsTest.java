@@ -564,7 +564,7 @@ class JvmMcpToolsTest {
         static GCOverviewData overview() {
             GCHeader header = new GCHeader(
                     12, 9, 2, 1,
-                    40 * MILLI_IN_NANOS, 30 * MILLI_IN_NANOS, 35 * MILLI_IN_NANOS,
+                    40 * MILLI_IN_NANOS, 10 * MILLI_IN_NANOS, 30 * MILLI_IN_NANOS, 35 * MILLI_IN_NANOS,
                     2048, 170, BigDecimal.valueOf(99), BigDecimal.ONE,
                     250 * MILLI_IN_NANOS, BigDecimal.TEN,
                     new ManualGCCalls(0, 3, 1));

@@ -33,7 +33,7 @@ public record GCOverviewData(
      */
     public static GCOverviewData empty() {
         GCHeader header = new GCHeader(
-                0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                 BigDecimal.ZERO,
                 BigDecimal.ZERO,
                 0,

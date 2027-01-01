@@ -20,6 +20,7 @@
     <TimeSeriesChart
       :primary-data="props.responseTimeData"
       primary-title="Response Time"
+      :reference-lines="percentileLines(props.header.p99ResponseTime, props.header.p95ResponseTime)"
       :secondary-data="props.requestCountData"
       secondary-title="Request Count"
       :visible-minutes="60"
@@ -31,6 +32,8 @@
 </template>
 
 <script setup lang="ts">
+import type HttpHeader from '@/services/api/model/HttpHeader';
+import { percentileLines } from '@/services/timeseries/percentileLines';
 import TimeSeriesChart from '@/components/TimeSeriesChart.vue';
 import ChartSection from '@/components/ChartSection.vue';
 import AxisFormatType from '@/services/timeseries/AxisFormatType.ts';
@@ -38,6 +41,7 @@ import AxisFormatType from '@/services/timeseries/AxisFormatType.ts';
 interface Props {
   responseTimeData: any[];
   requestCountData: any[];
+  header: HttpHeader;
 }
 
 const props = defineProps<Props>();

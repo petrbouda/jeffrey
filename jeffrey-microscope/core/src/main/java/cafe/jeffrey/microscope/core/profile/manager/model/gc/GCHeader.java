@@ -25,6 +25,7 @@ public record GCHeader(
     int oldCollections,
     int fullCollections,
     long maxPauseTime,
+    long p50PauseTime,
     long p95PauseTime,
     long p99PauseTime,
     long totalMemoryFreed,

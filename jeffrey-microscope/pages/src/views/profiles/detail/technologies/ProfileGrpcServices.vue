@@ -35,8 +35,7 @@
         <span class="grpc-service-name">
           <span class="grpc-package">{{
             getPackageName(decodeURIComponent(selectedServiceForDetail))
-          }}</span
-          >{{ getSimpleName(decodeURIComponent(selectedServiceForDetail)) }}
+          }}</span>{{ getSimpleName(decodeURIComponent(selectedServiceForDetail)) }}
         </span>
       </DetailBreadcrumb>
 
@@ -56,6 +55,12 @@
           <TimeSeriesChart
             :primary-data="serviceDetailData.responseTimeSerie.data"
             primary-title="Response Time"
+            :reference-lines="
+              percentileLines(
+                serviceDetailData.header.p99ResponseTime,
+                serviceDetailData.header.p95ResponseTime
+              )
+            "
             :secondary-data="serviceDetailData.callCountSerie.data"
             secondary-title="Call Count"
             :visible-minutes="60"
@@ -104,6 +109,7 @@
 </template>
 
 <script setup lang="ts">
+import { percentileLines } from '@/services/timeseries/percentileLines';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import DetailBreadcrumb from '@shared/components/DetailBreadcrumb.vue';

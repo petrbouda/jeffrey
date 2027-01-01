@@ -20,6 +20,7 @@
     <TimeSeriesChart
       :primary-data="props.responseTimeData"
       primary-title="Response Time"
+      :reference-lines="percentileLines(props.header.p99ResponseTime, props.header.p95ResponseTime)"
       :secondary-data="props.callCountData"
       secondary-title="Call Count"
       :visible-minutes="60"
@@ -31,6 +32,8 @@
 </template>
 
 <script setup lang="ts">
+import type { GrpcHeader } from '@/services/api/ProfileGrpcClient';
+import { percentileLines } from '@/services/timeseries/percentileLines';
 import TimeSeriesChart from '@/components/TimeSeriesChart.vue';
 import ChartSection from '@/components/ChartSection.vue';
 import AxisFormatType from '@/services/timeseries/AxisFormatType';
@@ -38,6 +41,7 @@ import AxisFormatType from '@/services/timeseries/AxisFormatType';
 interface Props {
   responseTimeData: any[];
   callCountData: any[];
+  header: GrpcHeader;
 }
 
 const props = defineProps<Props>();

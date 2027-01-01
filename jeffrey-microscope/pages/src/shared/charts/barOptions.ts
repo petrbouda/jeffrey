@@ -16,16 +16,21 @@
  */
 
 import type { ChartOption } from '@shared/charts/echarts';
-import { byteScale } from '@shared/charts/byteAxis';
-import { axisStyle, bottomLegend, tooltipHtml, tooltipStyle } from '@shared/charts/chartTheme';
+import type { LineSeriesOption } from 'echarts/charts';
+import { axisStyle, tooltipHtml, tooltipStyle } from '@shared/charts/chartTheme';
 import ChartColors from '@shared/services/ChartColors';
 
 const GRID = { left: 12, right: 24, top: 28, bottom: 12, outerBoundsMode: 'same' } as const;
 const CATEGORY_NAME_GAP = 32;
 const VALUE_NAME_GAP = 56;
 const BAR_RADIUS = 4;
-const LEGEND_HEIGHT = 36;
 const VALUE_LABEL_FONT_SIZE = 11;
+const MARKER_LABEL_HEIGHT = 16;
+/** Markers closer than this many columns would write their labels over each other. */
+const MARKER_LABEL_COLUMNS = 1.5;
+/** A marker closer than this to the middle of a bar would run through the value written above it. */
+const VALUE_CLEARANCE = 0.15;
+const VALUE_SHIFT = 12;
 
 type Format = (value: number) => string;
 
@@ -42,6 +47,15 @@ interface BarChartDescription {
   format: Format;
 }
 
+/** A vertical line among the columns, such as a percentile of what they count. */
+export interface ColumnMarker {
+  /** In columns from the left: 2.5 is the middle of the third one. */
+  at: number;
+  label: string;
+  /** Without one it is drawn muted and dashed. */
+  color?: string;
+}
+
 export interface ColumnChart extends BarChartDescription {
   bars: Bar[];
   color: string;
@@ -49,15 +63,7 @@ export interface ColumnChart extends BarChartDescription {
   valueTitle: string;
   /** Writes each bar's value above it. */
   showValues?: boolean;
-}
-
-export interface StackedBytesChart {
-  categories: string[];
-  series: { name: string; values: number[] }[];
-  categoryTitle: string;
-  valueTitle: string;
-  formatAxis: Format;
-  format: Format;
+  markers?: ColumnMarker[];
 }
 
 /** What ECharts hands a tooltip formatter for one point; only the fields read here. */
@@ -116,22 +122,85 @@ function valueAxis(title: string, format: Format) {
   } as const;
 }
 
+/** The row above the chart each marker writes its label in, so that close ones stay readable. */
+function labelRows(markers: ColumnMarker[]): number[] {
+  const lastInRow: number[] = [];
+  return markers.map(({ at }) => {
+    const free = lastInRow.findIndex(last => at - last >= MARKER_LABEL_COLUMNS);
+    const row = free === -1 ? lastInRow.length : free;
+    lastInRow[row] = at;
+    return row;
+  });
+}
+
+/** Moves the value above a bar off a marker that would run through it. */
+function valueOffset(column: number, markers: ColumnMarker[]): [number, number] {
+  const middle = column + 0.5;
+  const crossing = markers.find(({ at }) => Math.abs(at - middle) < VALUE_CLEARANCE);
+  if (!crossing) {
+    return [0, 0];
+  }
+  return [crossing.at < middle ? VALUE_SHIFT : -VALUE_SHIFT, 0];
+}
+
+/** A series without data that only carries the lines; its own axis counts columns continuously. */
+function markerSeries(markers: ColumnMarker[], rows: number[]): LineSeriesOption {
+  const muted = ChartColors.chartColor('color-text-muted');
+  return {
+    type: 'line',
+    xAxisIndex: 1,
+    data: [],
+    silent: true,
+    markLine: {
+      silent: true,
+      symbol: 'none',
+      animation: false,
+      data: markers.map(({ at, label, color }, index) => ({
+        name: label,
+        xAxis: at,
+        lineStyle: { color: color ?? muted, type: color ? 'solid' : 'dashed', width: 1 },
+        label: {
+          formatter: '{b}',
+          position: 'end',
+          distance: 4 + rows[index] * MARKER_LABEL_HEIGHT,
+          color: color ?? ChartColors.chartColor('color-text'),
+          fontSize: VALUE_LABEL_FONT_SIZE
+        }
+      }))
+    }
+  };
+}
+
 /** Vertical bars, one per category: a distribution over ranges. */
 export function columnOption(chart: ColumnChart): ChartOption {
+  const markers = [...(chart.markers ?? [])].sort((a, b) => a.at - b.at);
+  const rows = labelRows(markers);
+  const markerSpace = Math.max(0, ...rows) * MARKER_LABEL_HEIGHT;
   return {
     animation: false,
-    grid: GRID,
+    grid: { ...GRID, top: GRID.top + markerSpace },
     tooltip: barTooltip(chart.format),
-    xAxis: categoryAxis(
-      chart.bars.map(bar => bar.label),
-      chart.categoryTitle
-    ),
-    yAxis: valueAxis(chart.valueTitle, value => Math.round(value).toString()),
+    xAxis: [
+      categoryAxis(
+        chart.bars.map(bar => bar.label),
+        chart.categoryTitle
+      ),
+      { type: 'value', show: false, min: 0, max: chart.bars.length }
+    ],
+    yAxis: {
+      ...valueAxis(chart.valueTitle, value => Math.round(value).toString()),
+      // Keeps the value of the highest bar clear of the markers' labels.
+      boundaryGap: [0, markers.length > 0 ? '10%' : 0]
+    },
     series: [
       {
         type: 'bar',
         name: chart.seriesName,
-        data: chart.bars.map(bar => bar.value),
+        data: chart.bars.map(({ value, color }, column) => ({
+          value,
+          itemStyle: { color },
+          label: { offset: valueOffset(column, markers) }
+        })),
         barWidth: '70%',
         itemStyle: { color: chart.color, borderRadius: [BAR_RADIUS, BAR_RADIUS, 0, 0] },
         label: {
@@ -140,34 +209,9 @@ export function columnOption(chart: ColumnChart): ChartOption {
           color: ChartColors.chartColor('color-text'),
           fontSize: VALUE_LABEL_FONT_SIZE
         }
-      }
+      },
+      ...(markers.length > 0 ? [markerSeries(markers, rows)] : [])
     ]
-  };
-}
-
-/** Vertical bars of bytes split into one segment per series, with a legend that switches series off. */
-export function stackedBytesOption(chart: StackedBytesChart): ChartOption {
-  const highestStack = Math.max(
-    0,
-    ...chart.categories.map((_, index) =>
-      chart.series.reduce((sum, series) => sum + series.values[index], 0)
-    )
-  );
-  return {
-    animation: false,
-    color: ChartColors.chartPalette(),
-    grid: { ...GRID, bottom: LEGEND_HEIGHT },
-    legend: bottomLegend(),
-    tooltip: barTooltip(chart.format),
-    xAxis: categoryAxis(chart.categories, chart.categoryTitle),
-    yAxis: { ...valueAxis(chart.valueTitle, chart.formatAxis), ...byteScale(highestStack) },
-    series: chart.series.map(series => ({
-      type: 'bar',
-      stack: 'total',
-      name: series.name,
-      data: series.values,
-      barWidth: '70%'
-    }))
   };
 }
 

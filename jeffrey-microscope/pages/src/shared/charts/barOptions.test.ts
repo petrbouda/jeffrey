@@ -16,9 +16,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { columnOption, rankedBarOption, stackedBytesOption } from '@shared/charts/barOptions';
-
-const MB = 1024 * 1024;
+import { columnOption, rankedBarOption } from '@shared/charts/barOptions';
 
 type Formatter = (params: unknown) => string;
 
@@ -40,8 +38,8 @@ describe('columnOption', () => {
   });
 
   it('draws one bar per category', () => {
-    expect(option.xAxis).toMatchObject({ data: ['0-1ms', '1-5ms'], name: 'Range' });
-    expect(option.series).toMatchObject([{ type: 'bar', data: [3, 11] }]);
+    expect(option.xAxis).toMatchObject([{ data: ['0-1ms', '1-5ms'], name: 'Range' }, {}]);
+    expect(option.series).toMatchObject([{ type: 'bar', data: [{ value: 3 }, { value: 11 }] }]);
   });
 
   it('keeps an empty bar in the tooltip when it is the only one', () => {
@@ -52,30 +50,46 @@ describe('columnOption', () => {
   });
 });
 
-describe('stackedBytesOption', () => {
-  const option = stackedBytesOption({
-    categories: ['1', '2'],
-    series: [
-      { name: 'Age 1', values: [10 * MB, 100 * MB] },
-      { name: 'Age 2', values: [5 * MB, 50 * MB] }
-    ],
-    categoryTitle: 'GC ID',
-    valueTitle: 'Bytes',
-    formatAxis: String,
-    format: value => `${value / MB} MB`
+describe('the markers of a columnOption', () => {
+  const marked = (positions: number[]) =>
+    columnOption({
+      bars: [{ label: 'a', value: 1 }],
+      seriesName: 'GC Events',
+      color: '#0d6efd',
+      categoryTitle: 'Range',
+      valueTitle: 'Events',
+      format: String,
+      markers: positions.map(at => ({ at, label: `at ${at}` }))
+    });
+  const labelDistances = (positions: number[]): number[] => {
+    const series = marked(positions).series as unknown as {
+      markLine: { data: { label: { distance: number } }[] };
+    }[];
+    return series[1].markLine.data.map(line => line.label.distance);
+  };
+
+  it('counts columns on an axis of their own', () => {
+    expect(marked([0.5]).xAxis).toMatchObject([{ type: 'category' }, { min: 0, max: 1 }]);
   });
 
-  it('ends the axis on a round number of bytes above the tallest stack', () => {
-    expect(option.yAxis).toMatchObject({ max: 200 * MB, interval: 50 * MB });
+  it('writes the labels of close markers in rows above each other', () => {
+    const [first, close, far] = labelDistances([2, 2.5, 8]);
+    expect(close).toBeGreaterThan(first);
+    expect(far).toBe(first);
   });
 
-  it('names only the segments a bar has', () => {
-    const html = tooltipOf(option)([
-      { name: '1', seriesName: 'Age 1', color: '#000', value: 10 * MB },
-      { name: '1', seriesName: 'Age 2', color: '#000', value: 0 }
-    ]);
-    expect(html).toContain('Age 1');
-    expect(html).not.toContain('Age 2');
+  it('moves the value above a bar off a marker through its middle', () => {
+    const offsetOf = (at: number) =>
+      (marked([at]).series as unknown as { data: { label: { offset: number[] } }[] }[])[0].data[0]
+        .label.offset[0];
+    expect(offsetOf(0.45)).toBeGreaterThan(0);
+    expect(offsetOf(0.55)).toBeLessThan(0);
+    expect(offsetOf(0.9)).toBe(0);
+  });
+
+  it('makes room for the rows', () => {
+    const topOf = (positions: number[]) => (marked(positions).grid as { top: number }).top;
+    expect(topOf([2, 2.5])).toBeGreaterThan(topOf([2]));
   });
 });
 

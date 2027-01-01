@@ -74,6 +74,9 @@
               v-else
               :primary-data="currentTimelinePrimaryData"
               primary-title="Execution Time"
+              :reference-lines="
+                percentileLines(overviewHeader?.p99ExecutionTime, overviewHeader?.p95ExecutionTime)
+              "
               :secondary-data="currentTimelineSecondaryData"
               secondary-title="Executions"
               :visible-minutes="60"
@@ -127,6 +130,7 @@
 </template>
 
 <script setup lang="ts">
+import { percentileLines } from '@/services/timeseries/percentileLines';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import DetailBreadcrumb from '@shared/components/DetailBreadcrumb.vue';
