@@ -57,14 +57,22 @@ public final class RecordingCompressor {
     private static final String ARCHIVE_SUFFIX = ".lz4";
 
     /**
+     * Compresses each recording on its own: one that fails is logged, left as it is and tried again
+     * by the next run, and the others still get their archive.
+     *
      * @return how many of the session's recordings this call replaced with their archive — written
      *         now, or found whole where an interrupted run left it
      */
     public int compress(RecordingSession session) {
         int compressed = 0;
         for (RecordingSessionFile recording : session.trimmableRecordings()) {
-            if (compressOne(session.id(), recording)) {
-                compressed++;
+            try {
+                if (compressOne(session.id(), recording)) {
+                    compressed++;
+                }
+            } catch (RuntimeException e) {
+                LOG.error("Failed to compress a recording, continuing with the rest: session_id={} file={}",
+                        session.id(), recording.name(), e);
             }
         }
         return compressed;

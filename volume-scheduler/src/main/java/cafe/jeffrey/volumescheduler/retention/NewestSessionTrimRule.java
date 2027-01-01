@@ -47,8 +47,7 @@ record NewestSessionTrimRule(Duration retention) implements RetentionRule {
             List<RecordingSessionFile> expired = session.trimmableRecordings().stream()
                     .filter(file -> file.createdAt().isBefore(cutoff))
                     .toList();
-            if (!expired.isEmpty()) {
-                pass.deleteFiles(session, expired);
+            if (pass.deleteFiles(session, expired)) {
                 LOG.info("Deleted expired recordings from a newest session: {} session_id={} count={}",
                         pass.logScope(), session.id(), expired.size());
             }

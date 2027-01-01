@@ -24,15 +24,21 @@ import cafe.jeffrey.jfr.events.trace.SpanKind;
 import cafe.jeffrey.jfr.events.trace.SpanStatus;
 import cafe.jeffrey.jfr.events.trace.TracedEvents;
 import cafe.jeffrey.jfr.events.trace.Tracer;
+import jdk.jfr.Recording;
 import jdk.jfr.consumer.RecordedEvent;
+import jdk.jfr.consumer.RecordingFile;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -40,9 +46,11 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TracedEventsTest {
 
+    private static final Duration THRESHOLD = Duration.ofMillis(20);
     private static final String SQL = "SELECT span_id FROM spans WHERE trace_id = ?";
 
     @Nested
@@ -152,6 +160,37 @@ class TracedEventsTest {
             assertEquals(IllegalStateException.class.getName(), recorded.getString("errorType"));
             assertEquals(SQL, recorded.getString("sql"),
                     "the filler still runs on the failure path - a failed statement keeps its label and SQL");
+        }
+
+        @Test
+        @DisplayName("a failure that lasted past the event's threshold is recorded with its duration")
+        void slowFailureIsRecordedUnderAThreshold() throws IOException {
+            List<RecordedEvent> recorded = recordAboveThreshold(() -> assertThrows(IllegalStateException.class,
+                    () -> TracedEvents.emit(new JdbcQueryEvent("listSpans", "profile"),
+                            () -> {
+                                LockSupport.parkNanos(THRESHOLD.multipliedBy(3).toNanos());
+                                throw new IllegalStateException("lock wait timeout");
+                            },
+                            (e, result) -> e.sql = SQL)));
+
+            assertEquals(1, recorded.size());
+            assertEquals(SpanStatus.ERROR.name(), recorded.getFirst().getString("status"));
+            assertTrue(recorded.getFirst().getDuration().compareTo(THRESHOLD) >= 0);
+        }
+
+        /** {@link JfrRecordings} pins the threshold to zero; a threshold is the point here. */
+        private static List<RecordedEvent> recordAboveThreshold(Runnable body) throws IOException {
+            Path dump = Files.createTempFile("traced-events", ".jfr");
+            try (Recording recording = new Recording()) {
+                recording.enable(JdbcQueryEvent.NAME).withThreshold(THRESHOLD);
+                recording.start();
+                body.run();
+                recording.stop();
+                recording.dump(dump);
+                return RecordingFile.readAllEvents(dump);
+            } finally {
+                Files.deleteIfExists(dump);
+            }
         }
 
         @Test

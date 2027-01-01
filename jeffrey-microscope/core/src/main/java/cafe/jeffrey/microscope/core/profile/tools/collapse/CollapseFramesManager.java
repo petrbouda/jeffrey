@@ -113,18 +113,23 @@ public class CollapseFramesManager {
 
         Map<Long, Long> oldToNewMapping = new HashMap<>();
         Map<Long, StacktraceRecord> newStacktraces = new LinkedHashMap<>();
+        int affectedCount = 0;
         int mergedCount = 0;
 
         for (StacktraceRecord st : affected) {
             long[] collapsed = collapseConsecutive(st.frameHashes(), matchingSet, syntheticFrameHash);
             long newHash = hasher.hashStackTrace(collapsed);
 
-            oldToNewMapping.put(st.stacktraceHash(), newHash);
-
             if (newStacktraces.containsKey(newHash)) {
                 mergedCount++;
             } else {
                 newStacktraces.put(newHash, new StacktraceRecord(newHash, st.typeId(), collapsed, st.tagIds()));
+            }
+
+            // A stack an earlier collapse already left in this form: the label itself matches the pattern
+            if (newHash != st.stacktraceHash()) {
+                oldToNewMapping.put(st.stacktraceHash(), newHash);
+                affectedCount++;
             }
         }
 
@@ -139,9 +144,9 @@ public class CollapseFramesManager {
         toolsRepository.deleteOrphanedThreads();
         cacheRepository.clearAll();
 
-        LOG.info("Frame collapse completed: affected_stacktraces={} merged={}", affected.size(), mergedCount);
+        LOG.info("Frame collapse completed: affected_stacktraces={} merged={}", affectedCount, mergedCount);
 
-        return new CollapseApplyResult(affected.size(), mergedCount);
+        return new CollapseApplyResult(affectedCount, mergedCount);
     }
 
     /**
