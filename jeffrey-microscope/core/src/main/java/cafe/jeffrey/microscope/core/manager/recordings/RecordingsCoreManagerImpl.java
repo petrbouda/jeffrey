@@ -139,7 +139,8 @@ public class RecordingsCoreManagerImpl implements RecordingsCoreManager {
     }
 
     @Override
-    public String uploadRecording(String filename, InputStream inputStream, String groupId) {
+    public String uploadRecording(String clientFilename, InputStream inputStream, String groupId) {
+        String filename = UploadedFileName.of(clientFilename);
         if (groupId != null && recordingRepository.findGroupById(groupId).isEmpty()) {
             throw new IllegalArgumentException("Group not found: " + groupId);
         }

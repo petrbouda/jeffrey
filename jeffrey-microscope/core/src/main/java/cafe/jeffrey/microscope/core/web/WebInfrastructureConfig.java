@@ -17,10 +17,15 @@
 
 package cafe.jeffrey.microscope.core.web;
 
+import cafe.jeffrey.microscope.core.mcp.McpRequestGuard;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
+
+import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * Wires Jeffrey's Spring MVC web infrastructure: the Jackson 3 message
@@ -34,6 +39,9 @@ import org.springframework.core.Ordered;
 @Configuration
 public class WebInfrastructureConfig {
 
+    /** Logged like any other request, and ahead of everything that would act on it. */
+    private static final int AFTER_REQUEST_LOGGING = Ordered.HIGHEST_PRECEDENCE + 1;
+
     @Bean
     public JeffreyExceptionHandler jeffreyExceptionHandler() {
         return new JeffreyExceptionHandler();
@@ -44,6 +52,20 @@ public class WebInfrastructureConfig {
         FilterRegistrationBean<JeffreyRequestLoggingFilter> bean = new FilterRegistrationBean<>(new JeffreyRequestLoggingFilter());
         bean.addUrlPatterns("/api/*");
         bean.setOrder(Ordered.HIGHEST_PRECEDENCE);
+        return bean;
+    }
+
+    /** The MCP endpoint's hosts count here as well: they are names this Microscope was given. */
+    @Bean
+    public FilterRegistrationBean<InternalApiGuardFilter> internalApiGuardFilter(
+            @Value("${" + InternalApiGuard.ALLOWED_HOSTS_PROPERTY + ":}") Set<String> allowedHosts,
+            @Value("${" + McpRequestGuard.ALLOWED_HOSTS_PROPERTY + ":}") Set<String> mcpAllowedHosts) {
+        InternalApiGuard guard = new InternalApiGuard(
+                Stream.concat(allowedHosts.stream(), mcpAllowedHosts.stream()).toList());
+        FilterRegistrationBean<InternalApiGuardFilter> bean =
+                new FilterRegistrationBean<>(new InternalApiGuardFilter(guard));
+        bean.addUrlPatterns("/api/internal/*");
+        bean.setOrder(AFTER_REQUEST_LOGGING);
         return bean;
     }
 }

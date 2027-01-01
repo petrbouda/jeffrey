@@ -209,6 +209,16 @@ class RecordingsCoreManagerImplTest {
                     "app.log", new ByteArrayInputStream(new byte[]{1}), null));
         }
 
+        /** The name is checked before anything is written, so what is left is refused for its type. */
+        @Test
+        void judgesAnUploadByTheLastElementOfItsName() {
+            IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                    () -> manager.uploadRecording(
+                            "app.jfr/../../escaped.log", new ByteArrayInputStream(new byte[]{1}), null));
+
+            assertTrue(refused.getMessage().contains(": escaped.log "), refused::getMessage);
+        }
+
         @Test
         void refusesALogImportedFromAPath() throws Exception {
             Path log = Files.writeString(sourceDir.resolve("hs-jvm-err.log"), "crash");

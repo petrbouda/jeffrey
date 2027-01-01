@@ -151,6 +151,26 @@ final class MicroscopeClient {
         return send(HttpRequest.newBuilder(uri(path)).DELETE());
     }
 
+    /**
+     * A call answering the questions an earlier one came back with, from a client that renders forms.
+     *
+     * @param asked the {@code input_required} result, or null for the first try
+     */
+    JsonNode answering(String tool, ObjectNode arguments, JsonNode asked, ObjectNode inputResponses) {
+        return rpc(McpTestRequests.toolCall(tool, arguments, McpTestRequests.elicitingClient()).editBody(body -> {
+            if (asked != null) {
+                ObjectNode params = (ObjectNode) body.get("params");
+                params.set("requestState", asked.path("requestState"));
+                params.set("inputResponses", inputResponses);
+            }
+        }));
+    }
+
+    /** A UI change as a browser sends it for a page of another website. */
+    HttpResponse<String> deleteFromAnotherSite(String path) {
+        return send(HttpRequest.newBuilder(uri(path)).header("Origin", "http://evil.example").DELETE());
+    }
+
     private JsonNode call(String tool, ObjectNode arguments) {
         return rpc(McpTestRequests.toolCall(tool, arguments));
     }
