@@ -147,7 +147,7 @@ function buildToast(info: UpdateCheckResponse): HTMLElement {
     const downloadBtn = document.createElement('a');
     downloadBtn.href = info.downloadUrl;
     downloadBtn.className = `update-download-btn ${isMajor ? 'update-download-btn-warning' : 'update-download-btn-info'}`;
-    downloadBtn.title = 'Download jeffrey.jar';
+    downloadBtn.title = 'Download microscope.jar';
     downloadBtn.innerHTML = '<i class="bi bi-download"></i>';
     cards.appendChild(downloadBtn);
   }

@@ -164,9 +164,14 @@ async function parseErrorResponse(data: unknown): Promise<ErrorResponse | undefi
 }
 
 /**
- * Response error interceptor
+ * Response error interceptor. A request aborted by the page itself, such as a graph request overtaken
+ * by a newer one, is not an error: it is passed on as it is, and nothing is shown.
  */
 async function responseErrorInterceptor(error: AxiosError): Promise<never> {
+  if (axios.isCancel(error)) {
+    return Promise.reject(error);
+  }
+
   const config = error.config as InternalAxiosRequestConfig | undefined;
   const suppressToast = config?.suppressToast ?? false;
 

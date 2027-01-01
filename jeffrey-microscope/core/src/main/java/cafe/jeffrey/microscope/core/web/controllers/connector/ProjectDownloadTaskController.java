@@ -90,7 +90,9 @@ public class ProjectDownloadTaskController {
         task.setDownloadFuture(future);
 
         future.whenComplete((__, error) -> {
-            if (error != null) {
+            if (task.isCancelled()) {
+                LOG.info("Download task cancelled: taskId={}", task.getTaskId());
+            } else if (error != null) {
                 LOG.error("Download task failed: taskId={} error={}", task.getTaskId(), error.getMessage());
             } else {
                 LOG.info("Download task completed: taskId={}", task.getTaskId());
@@ -161,6 +163,9 @@ public class ProjectDownloadTaskController {
             try {
                 downloadManager.downloadRecordingsWithProgress(task.getSessionId(), task.getFileIds(), task);
             } catch (Exception e) {
+                if (task.isCancelled()) {
+                    throw e;
+                }
                 LOG.error("Download failed: taskId={} error={}", task.getTaskId(), e.getMessage(), e);
                 task.onError(e.getMessage());
                 throw e;
