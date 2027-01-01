@@ -39,9 +39,8 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <picocli.version>4.7.7</picocli.version>
-        <typesafe-config.version>1.4.9</typesafe-config.version>
-        <lz4.version>1.12.1</lz4.version>
-        <junit.version>6.1.3</junit.version>
+        <typesafe-config.version>1.4.10</typesafe-config.version>
+        <lz4.version>1.17.1</lz4.version>
         <uuid-creator.version>6.1.1</uuid-creator.version>
         <!--
             The reactor's own utilities/jeffrey-events, not the published artifact: the events the
@@ -50,78 +49,31 @@
             -Djeffrey-events.version=<released> to build against what is on Maven Central.
         -->
         <jeffrey-events.version>1.0-SNAPSHOT</jeffrey-events.version>
-        <spring-boot.version>4.2.0</spring-boot.version>
-        <spring-ai.version>2.1.0</spring-ai.version>
-        <duckdb.version>2.0.0.0</duckdb.version>
-        <flyway.version>10.26.0</flyway.version>
-        <flyway-core.version>13.11.1</flyway-core.version>
-        <netty.version>4.2.19.Final</netty.version>
-        <protobuf.version>4.36.2</protobuf.version>
-        <mockito.version>5.24.0</mockito.version>
-        <jackson.version>3.2.4</jackson.version>
-        <logback.version>1.6.6</logback.version>
-        <hikaricp.version>7.1.0</hikaricp.version>
-        <snakeyaml.version>2.7</snakeyaml.version>
+        <spring-boot.version>4.2.1</spring-boot.version>
+        <spring-ai.version>2.1.1</spring-ai.version>
+        <duckdb.version>2.0.1.0</duckdb.version>
+        <flyway.version>10.26.5</flyway.version>
+        <flyway-core.version>13.15.0</flyway-core.version>
+        <protobuf.version>4.37.1</protobuf.version>
+        <jackson.version>3.3.1</jackson.version>
         <antlr4.version>4.13.2</antlr4.version>
-        <azure-sdk-bom.version>1.3.8</azure-sdk-bom.version>
+        <azure-sdk-bom.version>1.3.10</azure-sdk-bom.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
-            <!-- Netty BOM — declared first so all transitive Netty users (Spring Boot, Reactor, the Azure SDK, etc.) align on the same version. -->
-            <dependency>
-                <groupId>io.netty</groupId>
-                <artifactId>netty-bom</artifactId>
-                <version>${netty.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
             <!--
                 Ahead of spring-boot-dependencies on purpose: the first import of an artifact wins, and
-                Boot's BOM also manages JUnit, Mockito, Jackson, Logback, HikariCP and SnakeYAML.
-                Imported after it, these versions would silently lose to Boot's. Drop a pin once the
-                Boot version catches up with it.
+                Boot's BOM manages Jackson 3 too, at an older minor. Everything else Boot manages (Netty,
+                JUnit, Mockito, Logback, HikariCP, SnakeYAML, ...) is left to Boot. Drop this pin once
+                the Boot version catches up with it.
             -->
-            <dependency>
-                <groupId>org.junit</groupId>
-                <artifactId>junit-bom</artifactId>
-                <version>${junit.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-            <dependency>
-                <groupId>org.mockito</groupId>
-                <artifactId>mockito-bom</artifactId>
-                <version>${mockito.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
             <dependency>
                 <groupId>tools.jackson</groupId>
                 <artifactId>jackson-bom</artifactId>
                 <version>${jackson.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
-            </dependency>
-            <dependency>
-                <groupId>ch.qos.logback</groupId>
-                <artifactId>logback-core</artifactId>
-                <version>${logback.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>ch.qos.logback</groupId>
-                <artifactId>logback-classic</artifactId>
-                <version>${logback.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.zaxxer</groupId>
-                <artifactId>HikariCP</artifactId>
-                <version>${hikaricp.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.yaml</groupId>
-                <artifactId>snakeyaml</artifactId>
-                <version>${snakeyaml.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.springframework.boot</groupId>
@@ -189,11 +141,6 @@
                 <artifactId>azure-files-connector</artifactId>
                 <version>${project.version}</version>
             </dependency>
-            <dependency>
-                <groupId>${project.groupId}</groupId>
-                <artifactId>jfr-parser</artifactId>
-                <version>${project.version}</version>
-            </dependency>
 
             <dependency>
                 <groupId>${project.groupId}</groupId>
@@ -221,12 +168,6 @@
                 <groupId>com.github.f4b6a3</groupId>
                 <artifactId>uuid-creator</artifactId>
                 <version>${uuid-creator.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.junit.jupiter</groupId>
-                <artifactId>junit-jupiter</artifactId>
-                <version>${junit.version}</version>
-                <scope>test</scope>
             </dependency>
             <dependency>
                 <groupId>cafe.jeffrey-analyst</groupId>
@@ -273,7 +214,7 @@
                 <artifactId>flyway-database-duckdb</artifactId>
                 <version>${flyway.version}</version>
             </dependency>
-            <!-- Override Spring Boot's transitive flyway-core (11.x) so Jackson 3.x is used. -->
+            <!-- Override Spring Boot's flyway-core (12.x) so Jackson 3.x is used. -->
             <dependency>
                 <groupId>org.flywaydb</groupId>
                 <artifactId>flyway-core</artifactId>
@@ -295,7 +236,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.6.0</version>
+                <version>3.7.0</version>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

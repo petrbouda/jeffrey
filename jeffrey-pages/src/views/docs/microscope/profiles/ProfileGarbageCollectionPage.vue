@@ -68,6 +68,7 @@ onMounted(() => {
 
       <h2 id="pause-distribution">Pause Distribution</h2>
       <p>A bar chart that buckets every pause by duration (e.g. 0–5&nbsp;ms, 5–10&nbsp;ms, 10–25&nbsp;ms, …). The shape of the histogram tells you whether pauses cluster around a tight value (healthy) or spread across a wide range (problematic tail latencies). Useful for spotting outliers that the headline percentiles smooth over.</p>
+      <p>Lines mark the median, the 95th and the 99th percentile. When the recording names a pause target (<code>pauseTarget</code> in <code>jdk.GCConfiguration</code>, from <code>-XX:MaxGCPauseMillis</code>), it is marked too and the ranges past it are drawn in red.</p>
 
       <h2 id="gc-efficiency">GC Efficiency</h2>
       <p>A donut chart and side panel breaking total wall time into <strong>application time</strong> vs. <strong>GC time</strong>, plus the throughput / overhead percentages and collection frequency. This is the page to point at when you need to demonstrate "we spend N% of the JVM's life in GC" to a stakeholder.</p>
@@ -81,7 +82,7 @@ onMounted(() => {
       <p>For collectors that perform concurrent work (G1, ZGC, Shenandoah, CMS), this tab lists the longest concurrent cycle events with their timestamp, collector name, total duration, and sum of stop-the-world sub-pauses. Collectors that don't support concurrent cycles (e.g. Serial, Parallel) display an information notice instead.</p>
 
       <h2 id="tenuring">Promotion &amp; Tenuring</h2>
-      <p>Per-collection survivor-age distributions from <code>jdk.TenuringDistribution</code> — how many bytes survive at each age before promotion to the old generation — shown as a stacked bar chart (one bar per collection, one stacked segment per survivor age) and a detailed per-collection table. A tall, top-heavy stack signals premature promotion (survivor spaces too small).</p>
+      <p>Per-collection survivor-age distributions from <code>jdk.TenuringDistribution</code> — how many bytes survive at each age before promotion to the old generation — shown as a heatmap (one column per collection, one row per survivor age, a stronger color for more bytes) and a detailed per-collection table. Color that climbs to the top rows is data that keeps surviving and is copied at every collection until it is promoted. Drag the handles of the color scale to hide the small cells.</p>
 
       <h2 id="ihop">G1 IHOP &amp; CPU</h2>
       <p>For the G1 collector: the adaptive IHOP threshold vs. current old-generation occupancy over time (<code>jdk.G1AdaptiveIHOP</code>) — when the occupancy line crosses the threshold, a concurrent marking cycle starts — plus per-collection CPU cost (user/system/real) from <code>jdk.GCCPUTime</code> and pause-target adherence (MMU) from <code>jdk.G1MMU</code>, which flags collections whose GC time exceeded the configured pause target. This tab explains <em>why</em> concurrent cycles begin when they do and whether G1 is hitting its pause goal.</p>

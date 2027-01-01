@@ -29,15 +29,13 @@
       <JdbcOverviewStats :jdbc-header="data.header" />
 
       <!-- JDBC Metrics Timeline -->
-      <ChartSection
-        title="JDBC Metrics Timeline"
-        icon="graph-up"
-        :full-width="true"
-        container-class="apex-chart-container"
-      >
+      <ChartSection title="JDBC Metrics Timeline" icon="graph-up" :full-width="true">
         <TimeSeriesChart
           :primary-data="data.executionTimeSerie.data || []"
           primary-title="Execution Time"
+          :reference-lines="
+            percentileLines(data.header.p99ExecutionTime, data.header.p95ExecutionTime)
+          "
           :secondary-data="data.statementCountSerie.data || []"
           secondary-title="Executions"
           :visible-minutes="60"
@@ -51,6 +49,7 @@
 </template>
 
 <script setup lang="ts">
+import { percentileLines } from '@/services/timeseries/percentileLines';
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import JdbcOverviewStats from '@/components/jdbc/JdbcOverviewStats.vue';

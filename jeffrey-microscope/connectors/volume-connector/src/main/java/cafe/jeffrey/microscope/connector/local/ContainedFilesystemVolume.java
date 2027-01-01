@@ -77,7 +77,7 @@ public final class ContainedFilesystemVolume implements WritableVolume {
             return List.of();
         }
         return volume.list(directory).stream()
-                .filter(entry -> contained(realRoot, entry.path()))
+                .filter(entry -> listable(realRoot, entry.path()))
                 .toList();
     }
 
@@ -120,6 +120,16 @@ public final class ContainedFilesystemVolume implements WritableVolume {
             return root.toRealPath();
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot resolve the local volume's directory: path=" + root, e);
+        }
+    }
+
+    /** Whether a listed entry is part of the volume; one that cannot be resolved must not fail the listing. */
+    private boolean listable(Path realRoot, VolumePath path) {
+        try {
+            return contained(realRoot, path);
+        } catch (UncheckedIOException e) {
+            LOG.debug("Leaving out an entry that cannot be resolved: path={} reason={}", path, e.getMessage());
+            return false;
         }
     }
 

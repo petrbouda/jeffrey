@@ -18,6 +18,9 @@
 export class GCPauseBucket {
   constructor(
     public range: string,
+    public fromMillis: number,
+    /** Null for the open range at the end */
+    public toMillis: number | null,
     public count: number,
     public percentage: number
   ) {}

@@ -175,15 +175,18 @@
                     <div class="details-grid">
                       <div v-if="rule.summary" class="detail-item">
                         <span class="detail-label">Summary</span>
-                        <p class="detail-text" v-html="rule.summary"></p>
+                        <p class="detail-text" v-html="escapeKeepingParagraphs(rule.summary)"></p>
                       </div>
                       <div v-if="rule.explanation" class="detail-item">
                         <span class="detail-label">Explanation</span>
-                        <p class="detail-text" v-html="rule.explanation"></p>
+                        <p
+                          class="detail-text"
+                          v-html="escapeKeepingParagraphs(rule.explanation)"
+                        ></p>
                       </div>
                       <div v-if="rule.solution" class="detail-item">
                         <span class="detail-label">Solution</span>
-                        <p class="detail-text" v-html="rule.solution"></p>
+                        <p class="detail-text" v-html="escapeKeepingParagraphs(rule.solution)"></p>
                       </div>
                     </div>
                   </div>
@@ -212,6 +215,7 @@
 </template>
 
 <script setup lang="ts">
+import { escapeKeepingParagraphs } from '@shared/services/HtmlEscape';
 import ChartColors from '@shared/services/ChartColors';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';

@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-// Flat ESLint config (ESLint 9) migrated from the legacy .eslintrc.json. It reproduces the
+// Flat ESLint config (ESLint 10) migrated from the legacy .eslintrc.json. It reproduces the
 // previous rule intent: eslint:recommended + plugin:vue/vue3-recommended +
 // @typescript-eslint/@vue typescript recommended + plugin:prettier/recommended, plus the
 // project-specific rule overrides at the bottom.

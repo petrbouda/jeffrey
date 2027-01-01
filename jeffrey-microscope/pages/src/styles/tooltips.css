@@ -132,3 +132,29 @@
     transform: translateY(0);
   }
 }
+/* The body of an ECharts tooltip (@shared/charts/chartTheme) */
+.chart-tip-title {
+  margin-bottom: 4px;
+  font-weight: 600;
+  color: var(--color-dark);
+}
+
+.chart-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.6;
+}
+
+.chart-tip-row strong {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--color-dark);
+}
+
+.chart-tip-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}

@@ -1,8 +1,8 @@
 # Jeffrey Website
 
 ```sh
-# Install dependencies
-npm install
+# Install the locked dependencies
+npm ci
 
 # Start development server
 npm run dev

@@ -25,7 +25,7 @@ import org.springframework.context.SmartLifecycle;
 import java.lang.reflect.Field;
 
 /**
- * Makes Spring AI 2.1.0's modern MCP server lifecycle restart-safe.
+ * Makes Spring AI 2.1.1's modern MCP server lifecycle restart-safe.
  * <p>
  * The auto-configured {@code webMvcModernServerTransportLifecycle} (a {@link SmartLifecycle}) stops by
  * calling {@link WebMvcModernServerTransport#closeGracefully()}, which sets a one-way, private

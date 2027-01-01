@@ -72,7 +72,7 @@ jobs:
       run:
         working-directory: jeffrey-jib
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Set up JDK
         uses: actions/setup-java@v6
@@ -138,11 +138,12 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: mvn versions:set -DnewVersion=${VERSION} -DprocessAllModules=true -P ${{ env.MAVEN_PROFILES }}
 
-      - name: Stage artifacts into local staging repository
+      # Runs every module's tests as well: a failure ends the run before anything leaves the runner
+      - name: Test and stage artifacts into local staging repository
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          mvn -P ${{ env.MAVEN_PROFILES }} --batch-mode deploy -DskipTests \
+          mvn -P ${{ env.MAVEN_PROFILES }} --batch-mode deploy \
             -Djeffrey.release=${{ steps.jeffrey.outputs.RELEASE }} \
             -DaltDeploymentRepository=local::file:$PWD/target/staging-deploy
 
@@ -175,7 +176,7 @@ jobs:
     permissions:
       contents: write
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Create tag and GitHub release
       env:

@@ -18,8 +18,8 @@
 export type TimeUnit = 'seconds' | 'milliseconds' | 'absolute-milliseconds';
 
 /**
- * Utility class for converting between data timestamps and ApexCharts time format.
- * ApexCharts always expects time in milliseconds, but data may be in seconds or milliseconds.
+ * Utility class for converting between data timestamps and chart time.
+ * A chart always takes time in milliseconds, but data may be in seconds or milliseconds.
  *
  * - 'seconds': relative profile time in seconds (converted to ms for chart)
  * - 'milliseconds': relative profile time already in milliseconds
@@ -32,12 +32,17 @@ export default class TimeConverter {
     this.timeUnit = timeUnit;
   }
 
-  /** Convert data timestamp to ApexCharts time (always milliseconds) */
+  /** Whether times count from the start of the recording rather than being wall-clock times */
+  isRelative(): boolean {
+    return this.timeUnit !== 'absolute-milliseconds';
+  }
+
+  /** Convert data timestamp to chart time (always milliseconds) */
   toChartTime(value: number): number {
     return this.timeUnit === 'seconds' ? value * 1000 : value;
   }
 
-  /** Convert ApexCharts time back to data timestamp */
+  /** Convert chart time back to data timestamp */
   fromChartTime(value: number): number {
     return this.timeUnit === 'seconds' ? value / 1000 : value;
   }

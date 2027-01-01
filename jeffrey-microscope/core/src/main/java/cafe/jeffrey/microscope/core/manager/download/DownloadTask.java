@@ -131,7 +131,7 @@ public class DownloadTask implements ProgressCallback {
             if (downloadFuture != null) {
                 downloadFuture.cancel(true);
             }
-            finish(DownloadTaskStatus.CANCELLED);
+            finish(DownloadTaskStatus.CANCELLED, null);
         }
     }
 
@@ -199,7 +199,7 @@ public class DownloadTask implements ProgressCallback {
     public void onStart(int totalFiles, long totalBytes) {
         this.totalFiles.set(totalFiles);
         this.totalBytes.set(totalBytes);
-        this.status = DownloadTaskStatus.DOWNLOADING;
+        advance(DownloadTaskStatus.DOWNLOADING);
         notifyListeners();
     }
 
@@ -252,7 +252,7 @@ public class DownloadTask implements ProgressCallback {
 
     @Override
     public void onProcessing() {
-        status = DownloadTaskStatus.PROCESSING;
+        advance(DownloadTaskStatus.PROCESSING);
         activeFiles.clear();
         pendingFiles.clear();
         notifyListeners();
@@ -262,18 +262,33 @@ public class DownloadTask implements ProgressCallback {
     public void onComplete() {
         activeFiles.clear();
         pendingFiles.clear();
-        finish(DownloadTaskStatus.COMPLETED);
+        finish(DownloadTaskStatus.COMPLETED, null);
     }
 
     @Override
     public void onError(String errorMessage) {
-        this.errorMessage = errorMessage;
-        finish(DownloadTaskStatus.FAILED);
+        finish(DownloadTaskStatus.FAILED, errorMessage);
     }
 
-    private void finish(DownloadTaskStatus terminalStatus) {
-        completedAt = clock.instant();
-        status = terminalStatus;
+    private synchronized void advance(DownloadTaskStatus next) {
+        if (!status.isTerminal()) {
+            status = next;
+        }
+    }
+
+    /**
+     * The first end is the task's only one: a cancelled download still winds down on its own thread,
+     * and what it reports from there must not turn the cancellation into a failure.
+     */
+    private void finish(DownloadTaskStatus terminalStatus, String error) {
+        synchronized (this) {
+            if (status.isTerminal()) {
+                return;
+            }
+            errorMessage = error;
+            completedAt = clock.instant();
+            status = terminalStatus;
+        }
         notifyListeners();
     }
 }

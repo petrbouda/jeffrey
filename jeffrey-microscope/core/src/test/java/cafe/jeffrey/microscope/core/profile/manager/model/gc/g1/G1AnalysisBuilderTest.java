@@ -21,6 +21,8 @@ import tools.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import cafe.jeffrey.microscope.core.profile.manager.model.gc.g1.G1AnalysisData.PausePhase;
 import cafe.jeffrey.microscope.core.profile.manager.model.gc.g1.G1AnalysisData.RegionSnapshot;
 import cafe.jeffrey.microscope.core.profile.persistence.api.GenericRecord;
@@ -31,6 +33,8 @@ import cafe.jeffrey.microscope.core.profile.model.time.RelativeTimeRange;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.function.Function;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -89,6 +93,29 @@ class G1AnalysisBuilderTest {
         assertEquals(1, header.fullCount());
         assertEquals(13_000_000, header.totalPauseNanos());
         assertEquals(9_000_000, header.maxPauseNanos());
+    }
+
+    private static List<Type> timedTypes() {
+        return List.of(Type.GC_PHASE_PAUSE, Type.SYSTEM_GC, Type.GC_LOCKER);
+    }
+
+    @ParameterizedTest
+    @MethodSource("timedTypes")
+    @DisplayName("Keeps an event that was recorded without a duration")
+    void keepsAnEventWithoutADuration(Type type) {
+        G1AnalysisBuilder builder = newBuilder();
+        builder.onRecord(new GenericRecord(
+                type, "label", START, Duration.ofSeconds(1), null, null, null, 0L, 0L, phase("Pause")));
+
+        G1AnalysisData data = builder.build();
+
+        List<Long> durations = Stream.of(
+                        data.pausePhases().stream().map(PausePhase::totalNanos),
+                        data.systemGcs().stream().map(G1AnalysisData.SystemGcEntry::durationNanos),
+                        data.gcLockers().stream().map(G1AnalysisData.GcLockerEntry::durationNanos))
+                .flatMap(Function.identity())
+                .toList();
+        assertEquals(List.of(0L), durations);
     }
 
     @Test

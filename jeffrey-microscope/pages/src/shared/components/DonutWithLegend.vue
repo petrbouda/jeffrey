@@ -17,7 +17,22 @@
 
 <template>
   <div :class="{ 'layout-side': legendPosition === 'right' }">
-    <div ref="chartRef" :style="{ height: chartHeight + 'px' }"></div>
+    <div
+      v-if="slices.length > 0"
+      class="donut"
+      :style="legendPosition === 'right' ? { width: `${chartHeight}px` } : undefined"
+    >
+      <ChartView
+        :option="option"
+        :height="chartHeight"
+        @mouseover="hoveredIndex = $event.dataIndex"
+        @mouseout="hoveredIndex = null"
+      />
+      <div class="donut-center">
+        <span class="donut-center-label">{{ center.label }}</span>
+        <span class="donut-center-value">{{ center.value }}</span>
+      </div>
+    </div>
     <table v-if="data.legendItems.length > 0" class="legend-table">
       <tbody>
         <tr v-for="(item, index) in data.legendItems" :key="index">
@@ -31,8 +46,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue';
-import ApexCharts from 'apexcharts';
+import { computed, ref } from 'vue';
+import ChartView from '@shared/components/ChartView.vue';
+import { donutOption } from '@shared/charts/donutOption';
 
 export interface DonutLegendItem {
   color: string;
@@ -53,84 +69,72 @@ const props = withDefaults(
   defineProps<{
     data: DonutChartData;
     tooltipFormatter?: (val: number) => string;
-    valueFormatter?: (val: string) => string;
     chartHeight?: number;
     legendPosition?: 'bottom' | 'right';
   }>(),
   {
     tooltipFormatter: (val: number) => val + ' items',
-    valueFormatter: (val: string) => val,
     chartHeight: 300,
     legendPosition: 'bottom'
   }
 );
 
-const chartRef = ref<HTMLElement | null>(null);
-let chart: ApexCharts | null = null;
+const slices = computed(() =>
+  props.data.series.map((value, index) => ({
+    label: props.data.labels[index],
+    value,
+    color: props.data.colors[index]
+  }))
+);
 
-const renderChart = async () => {
-  await nextTick();
-  if (!chartRef.value || props.data.series.length === 0) {return;}
+const option = computed(() => donutOption(slices.value, props.tooltipFormatter));
 
-  if (chart) {chart.destroy();}
+// The hole shows the slice under the pointer, and the total otherwise.
+const hoveredIndex = ref<number | null>(null);
 
-  chart = new ApexCharts(chartRef.value, {
-    chart: {
-      type: 'donut' as const,
-      height: props.chartHeight,
-      fontFamily: 'inherit',
-      animations: { enabled: false }
-    },
-    series: [...props.data.series],
-    labels: [...props.data.labels],
-    colors: [...props.data.colors],
-    legend: { show: false },
-    dataLabels: {
-      enabled: true,
-      formatter: (val: number) => val.toFixed(1) + '%',
-      style: { fontSize: '10px' }
-    },
-    plotOptions: {
-      pie: {
-        donut: {
-          size: '60%',
-          labels: {
-            show: true,
-            value: {
-              show: true,
-              formatter: props.valueFormatter
-            },
-            total: {
-              show: true,
-              label: props.data.totalLabel || 'Total',
-              fontSize: '11px',
-              fontWeight: 500,
-              color: '#748194',
-              formatter: () => props.data.totalValue
-            }
-          }
-        }
-      }
-    },
-    tooltip: {
-      y: { formatter: props.tooltipFormatter }
-    },
-    stroke: { width: 2, colors: ['#fff'] }
-  });
-  chart.render();
-};
-
-watch(() => props.data, renderChart, { deep: true });
-onMounted(renderChart);
-onUnmounted(() => {
-  if (chart) {
-    chart.destroy();
-    chart = null;
+const center = computed(() => {
+  const slice = hoveredIndex.value === null ? undefined : slices.value[hoveredIndex.value];
+  if (slice) {
+    return { label: slice.label, value: props.tooltipFormatter(slice.value) };
   }
+  return { label: props.data.totalLabel || 'Total', value: props.data.totalValue };
 });
 </script>
 
 <style scoped>
+.donut {
+  position: relative;
+}
+
+.layout-side .donut {
+  flex: none;
+}
+
+.donut-center {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 7.5rem;
+  height: fit-content;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.donut-center-label {
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.donut-center-value {
+  font-size: 1.1rem;
+  color: var(--color-dark);
+}
+
 .layout-side {
   display: flex;
   align-items: center;

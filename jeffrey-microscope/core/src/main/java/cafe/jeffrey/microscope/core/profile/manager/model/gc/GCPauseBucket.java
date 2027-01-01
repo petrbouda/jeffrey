@@ -19,8 +19,16 @@ package cafe.jeffrey.microscope.core.profile.manager.model.gc;
 
 import java.math.BigDecimal;
 
+/**
+ * How many pauses fell into one range of durations.
+ *
+ * @param fromMillis where the range starts, exclusive except for the first one
+ * @param toMillis   where the range ends, inclusive; null for the open range at the end
+ */
 public record GCPauseBucket(
     String range,
+    long fromMillis,
+    Long toMillis,
     long count,
     BigDecimal percentage
 ) {}

@@ -73,6 +73,27 @@ class SimpleTimeDistributionCollectorTest {
     }
 
     @Nested
+    @DisplayName("Bounds of the ranges")
+    class Bounds {
+
+        @Test
+        @DisplayName("Each range starts where the one before it ends, and the last one is open")
+        void rangesCarryTheirBounds() {
+            var collector = new SimpleTimeDistributionCollector(
+                    new int[]{10, 50, Integer.MAX_VALUE},
+                    new String[]{"0-10", "10-50", "50+"}
+            );
+
+            List<GCPauseBucket> buckets = collector.build().buckets();
+
+            assertEquals(List.of(0L, 10L, 50L), buckets.stream().map(GCPauseBucket::fromMillis).toList());
+            assertEquals(10L, buckets.get(0).toMillis());
+            assertEquals(50L, buckets.get(1).toMillis());
+            assertNull(buckets.get(2).toMillis());
+        }
+    }
+
+    @Nested
     @DisplayName("All values fall into a single bucket")
     class AllInOneBucket {
 

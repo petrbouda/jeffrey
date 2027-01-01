@@ -29,6 +29,7 @@
       <GrpcTimeseries
         :response-time-data="data.responseTimeSerie.data || []"
         :call-count-data="data.callCountSerie.data || []"
+        :header="data.header"
       />
     </template>
   </TechnologyDashboard>

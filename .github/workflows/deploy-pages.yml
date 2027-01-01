@@ -57,19 +57,18 @@ jobs:
 
     steps:
       - name: Checkout jeffrey
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           path: jeffrey
 
       - name: Set up Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
 
-      # jeffrey-pages keeps no package-lock.json, so `npm install` - not `npm ci`.
       - name: Install dependencies
         working-directory: jeffrey/jeffrey-pages
-        run: npm install
+        run: npm ci
 
       - name: Test the documentation site
         working-directory: jeffrey/jeffrey-pages
@@ -91,7 +90,7 @@ jobs:
           ls -la dist/
 
       - name: Checkout the GitHub Pages repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           repository: ${{ env.PAGES_REPOSITORY }}
           token: ${{ secrets.PAGES_DEPLOY_TOKEN }}

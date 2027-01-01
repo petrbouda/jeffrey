@@ -30,8 +30,10 @@ import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.StringJoiner;
 
 public class JdbcProfileToolsRepository implements ProfileToolsRepository {
@@ -206,9 +208,14 @@ public class JdbcProfileToolsRepository implements ProfileToolsRepository {
             updateEventsStacktraceChunk(mappings.subList(from, to));
         }
 
-        // Delete old stacktraces that are no longer referenced
-        var deleteParams = new MapSqlParameterSource().addValue("hashes", oldToNewHashMapping.keySet());
-        databaseClient.update(StatementLabel.TOOLS_DELETE_STACKTRACES, DELETE_STACKTRACES, deleteParams);
+        // Delete old stacktraces that are no longer referenced. One that is also a target of the
+        // transformation is where events point now, so it stays.
+        Set<Long> replaced = new HashSet<>(oldToNewHashMapping.keySet());
+        replaced.removeAll(Set.copyOf(oldToNewHashMapping.values()));
+        if (!replaced.isEmpty()) {
+            var deleteParams = new MapSqlParameterSource().addValue("hashes", replaced);
+            databaseClient.update(StatementLabel.TOOLS_DELETE_STACKTRACES, DELETE_STACKTRACES, deleteParams);
+        }
 
         // Transformations change the frame/stacktrace landscape — drop the cached frames
         framesCacheSlot.invalidate();

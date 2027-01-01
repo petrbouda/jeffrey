@@ -68,7 +68,7 @@
   --flamegraph-color-pink: #ff9dce;
   --flamegraph-color-teal: #9dffee;
 
-  /* Chart series palette — categorical colors for ApexCharts/donut series.
+  /* Chart series palette — categorical colors for chart series.
      Resolve in JS via the ChartColors service (@shared/services/ChartColors);
      never hardcode hex palettes in chart components. */
   --chart-series-1: #2e93fa;

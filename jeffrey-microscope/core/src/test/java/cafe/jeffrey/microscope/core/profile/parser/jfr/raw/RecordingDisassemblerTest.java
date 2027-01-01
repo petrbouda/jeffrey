@@ -21,6 +21,7 @@ import cafe.jeffrey.microscope.core.test.recording.Lz4Archives;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -34,12 +35,14 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @DisplayName("RecordingDisassembler")
 class RecordingDisassemblerTest implements JfrChunkConstants {
 
     private static final int FIRST_CHUNK_PAYLOAD_SIZE = 100;
     private static final int SECOND_CHUNK_PAYLOAD_SIZE = 250;
+    private static final int CHUNK_SIZE_OFFSET = 8;
 
     @TempDir
     Path tempDir;
@@ -166,5 +169,52 @@ class RecordingDisassemblerTest implements JfrChunkConstants {
             buffer.put(payloadFiller);
         }
         return buffer.array();
+    }
+
+    /**
+     * A JVM writes a chunk's size when it closes the chunk, so one killed while recording leaves zero.
+     */
+    @Nested
+    @Timeout(10)
+    class UnfinishedChunk {
+
+        private static final long NEVER_WRITTEN = 0;
+
+        @Test
+        void keepsTheChunksBeforeIt() throws IOException {
+            byte[] finished = syntheticChunk(FIRST_CHUNK_PAYLOAD_SIZE, (byte) 0x0A);
+            Path recording = writeRecording("recording.jfr", finished, unfinishedChunk());
+
+            List<Path> chunks = RecordingDisassembler.disassemble(recording, tempDir.resolve("chunks"));
+
+            assertEquals(1, chunks.size());
+            assertArrayEquals(finished, Files.readAllBytes(chunks.getFirst()));
+        }
+
+        @Test
+        void keepsTheChunksBeforeItInAnArchive() throws IOException {
+            byte[] finished = syntheticChunk(FIRST_CHUNK_PAYLOAD_SIZE, (byte) 0x0A);
+            Path plain = writeRecording("recording.jfr", finished, unfinishedChunk());
+            Path archive = Lz4Archives.compress(plain, tempDir.resolve("recording.jfr.lz4"));
+
+            List<Path> chunks = RecordingDisassembler.disassemble(archive, tempDir.resolve("chunks"));
+
+            assertEquals(1, chunks.size());
+            assertArrayEquals(finished, Files.readAllBytes(chunks.getFirst()));
+        }
+
+        @Test
+        void isRefusedWhenItIsTheOnlyOne() throws IOException {
+            Path recording = writeRecording("recording.jfr", unfinishedChunk());
+            Path output = tempDir.resolve("chunks");
+
+            assertThrows(JfrChunkParsingException.class, () -> RecordingDisassembler.disassemble(recording, output));
+        }
+
+        private static byte[] unfinishedChunk() {
+            byte[] chunk = syntheticChunk(SECOND_CHUNK_PAYLOAD_SIZE, (byte) 0x0B);
+            ByteBuffer.wrap(chunk).order(ByteOrder.BIG_ENDIAN).putLong(CHUNK_SIZE_OFFSET, NEVER_WRITTEN);
+            return chunk;
+        }
     }
 }

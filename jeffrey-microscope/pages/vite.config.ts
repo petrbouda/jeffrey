@@ -32,7 +32,8 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '/api': 'http://localhost:8585'
+      // The string form rewrites Host, and the API refuses a change whose Origin is not its host
+      '/api': { target: 'http://localhost:8585', changeOrigin: false }
     }
   },
   build: {

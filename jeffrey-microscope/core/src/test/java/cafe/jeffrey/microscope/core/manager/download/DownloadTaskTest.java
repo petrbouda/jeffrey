@@ -26,7 +26,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -51,6 +53,32 @@ class DownloadTaskTest {
         @Test
         void initialStatus_isPending() {
             assertEquals(DownloadTaskStatus.PENDING, task.getCurrentProgress().status());
+        }
+
+        /** The cancelled transfer throws on its own thread, and reports that as it winds down. */
+        @Test
+        void cancelled_staysCancelledWhateverTheTransferStillReports() {
+            List<DownloadTaskStatus> seen = new ArrayList<>();
+            task.onStart(2, 1000L);
+            task.cancel();
+            task.addProgressListener(progress -> seen.add(progress.status()));
+
+            task.onProcessing();
+            task.onError("Download was cancelled");
+            task.onComplete();
+
+            assertEquals(Set.of(DownloadTaskStatus.CANCELLED), Set.copyOf(seen));
+            assertNull(task.getCurrentProgress().errorMessage());
+        }
+
+        @Test
+        void failed_keepsItsFirstError() {
+            task.onError("Connector unavailable");
+            task.onError("Wrapped: Connector unavailable");
+            task.cancel();
+
+            assertEquals(DownloadTaskStatus.FAILED, task.getCurrentProgress().status());
+            assertEquals("Connector unavailable", task.getCurrentProgress().errorMessage());
         }
 
         @Test

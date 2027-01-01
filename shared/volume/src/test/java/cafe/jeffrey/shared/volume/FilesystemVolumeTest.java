@@ -96,6 +96,18 @@ class FilesystemVolumeTest {
 
             assertEquals(List.of("rec-20260912-121559.jfr"), names);
         }
+
+        /** Names the layout could never have written, legal on the filesystem all the same. */
+        @Test
+        void leavesOutAChildWhoseNameNoVolumePathCanCarry() throws IOException {
+            Files.writeString(root.resolve("rec-20260912-121559.jfr"), "chunk");
+            Files.writeString(root.resolve("back\\slash.txt"), "x");
+            Files.writeString(root.resolve("line\nbreak.txt"), "x");
+
+            List<String> names = volume().list(ROOT).stream().map(VolumeEntry::name).toList();
+
+            assertEquals(List.of("rec-20260912-121559.jfr"), names);
+        }
     }
 
     @Nested

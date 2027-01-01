@@ -18,7 +18,7 @@ A modern user interface for Jeffrey Microscope - a tool for collecting, parsing,
 - TypeScript
 - Bootstrap 5
 - Vue Router
-- ApexCharts for visualization
+- ECharts (Apache-2.0) for visualization
 - Konva for canvas-based graphics
 
 ## Project Structure
@@ -46,14 +46,14 @@ jeffrey-microscope/pages/
 
 ### Prerequisites
 
-- Node.js (v16 or higher)
-- npm or yarn
+- Node.js 24 (22.22.2 or newer also works)
+- npm
 
 ### Installation
 
 ```bash
-# Install dependencies
-npm install
+# Install the locked dependencies
+npm ci
 
 # Start development server
 npm run dev

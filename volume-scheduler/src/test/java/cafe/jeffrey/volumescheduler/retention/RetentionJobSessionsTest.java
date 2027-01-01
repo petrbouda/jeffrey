@@ -35,6 +35,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -48,6 +50,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -444,6 +447,40 @@ class RetentionJobSessionsTest {
 
             assertDoesNotThrow(() -> execute());
             verify(project, never()).deleteSession(anyString());
+        }
+    }
+
+    /** One that cannot be deleted stays for the next pass, and the project's other sessions still go. */
+    @Nested
+    class FailedDeletion {
+
+        private static final Instant EXPIRED = NOW.minus(PAST_RETENTION);
+
+        @Test
+        void aSessionThatCannotBeDeletedDoesNotKeepTheOthers() {
+            RecordingSession stuck = realSession("stuck", EXPIRED);
+            RecordingSession expired = realSession("expired", EXPIRED.minusSeconds(60));
+            when(project.sessions()).thenReturn(List.of(newestSession("live", NOW), stuck, expired));
+            when(project.deleteSession("stuck")).thenThrow(new UncheckedIOException(new IOException("denied")));
+
+            RetentionPass.Outcome outcome = job.retain(project);
+
+            assertEquals(List.of("stuck", "expired"), deletedSessionIds());
+            assertEquals(1, outcome.sessionsDeleted());
+            assertEquals(List.of("live", "stuck"), outcome.remaining().stream().map(RecordingSession::id).toList());
+        }
+
+        @Test
+        void filesThatCannotBeDeletedStillCountAsThere() {
+            RecordingSession live = newestSession("live", EXPIRED,
+                    recording("old", EXPIRED, 10 * MB), recording("open", NOW.minusSeconds(60), 10 * MB));
+            when(project.sessions()).thenReturn(List.of(live));
+            doThrow(new IllegalStateException("denied")).when(project).deleteFiles(anyString(), any());
+
+            RetentionPass.Outcome outcome = job.retain(project);
+
+            assertEquals(0, outcome.filesDeleted());
+            assertEquals(List.of(live), outcome.remaining());
         }
     }
 }

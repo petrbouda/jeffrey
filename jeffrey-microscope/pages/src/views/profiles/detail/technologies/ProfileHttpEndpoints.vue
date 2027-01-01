@@ -68,6 +68,12 @@
           <TimeSeriesChart
             :primary-data="singleUriData.responseTimeSerie.data"
             primary-title="Response Time"
+            :reference-lines="
+              percentileLines(
+                singleUriData.header.p99ResponseTime,
+                singleUriData.header.p95ResponseTime
+              )
+            "
             :secondary-data="singleUriData.requestCountSerie.data"
             secondary-title="Request Count"
             :visible-minutes="60"
@@ -121,6 +127,7 @@
 </template>
 
 <script setup lang="ts">
+import { percentileLines } from '@/services/timeseries/percentileLines';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import DetailBreadcrumb from '@shared/components/DetailBreadcrumb.vue';

@@ -18,7 +18,6 @@
 import { createApp } from 'vue';
 import App from './App.vue';
 import router from './router';
-import VueApexCharts from 'vue3-apexcharts';
 import { registerHttpInterceptors } from '@/services/HttpInterceptor';
 import ideConfigStore from '@/stores/ideConfigStore';
 
@@ -44,7 +43,6 @@ const app = createApp(App);
 
 // Use plugins
 app.use(router);
-app.component('Apexchart', VueApexCharts);
 
 // Mount app
 app.mount('#app');

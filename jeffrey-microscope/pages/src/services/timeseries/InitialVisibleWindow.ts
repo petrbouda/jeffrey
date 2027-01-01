@@ -52,3 +52,39 @@ export function initialVisibleWindow(
   const span = Math.min(visibleRange, data.max - data.min);
   return { start: data.min, end: data.min + span };
 }
+
+/**
+ * Keeps a selected window inside the data, and no longer than `maxSpan` when one is given: a window
+ * that is too long keeps its start.
+ */
+export function clampWindow(
+  selected: VisibleWindow,
+  data: { min: number; max: number },
+  maxSpan?: number
+): VisibleWindow {
+  const start = Math.max(selected.start, data.min);
+  const end = Math.min(selected.end, data.max);
+  if (maxSpan === undefined || end - start <= maxSpan) {
+    return { start, end };
+  }
+  return { start, end: start + maxSpan };
+}
+
+/**
+ * The window after zooming by `factor` around a time that keeps its place: below 1 zooms in, above 1
+ * out. It stays inside the data and gets no shorter than `minSpan`, unless it already was.
+ */
+export function zoomWindow(
+  current: VisibleWindow,
+  around: number,
+  factor: number,
+  data: { min: number; max: number },
+  minSpan: number
+): VisibleWindow {
+  const span = current.end - current.start;
+  const shortest = Math.min(minSpan, span);
+  const zoomed = Math.min(Math.max(span * factor, shortest), data.max - data.min);
+  const share = span > 0 ? (around - current.start) / span : 0;
+  const start = Math.min(Math.max(around - share * zoomed, data.min), data.max - zoomed);
+  return { start, end: start + zoomed };
+}

@@ -18,7 +18,7 @@ Review changed Vue files for design system violations and component reuse.
 ### Hardcoded Colors
 - No hex color literals (`#f8f9fa`, `#28a745`, etc.) in `<style>` blocks
 - Must use CSS custom properties from `design-tokens.css` (e.g., `var(--color-light)`, `var(--color-success)`)
-- Exception: colors inside `<script>` for chart configurations (ApexCharts) are acceptable
+- Exception: colors inside `<script>` for chart configurations (ECharts) are acceptable
 
 ### Shadows and Radii
 - No literal `box-shadow:` values — use `var(--shadow-*)` tokens

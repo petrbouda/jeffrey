@@ -104,7 +104,8 @@ $MVN -q compile                                    # whole reactor (runs the fro
 $MVN -q -pl volume-scheduler -am test              # one module — -am is required, siblings are not in ~/.m2
 
 cd jeffrey-microscope/pages
-npm run dev | build | test | typecheck | format    # build = vue-tsc + vite; `npm run lint` is currently broken
+npm ci                                             # from the committed package-lock.json
+npm run dev | build | test | typecheck | lint | format    # build = vue-tsc + vite; CI fails on lint errors, not warnings
 npm run proto:generate                             # after editing flamegraph.proto (also update ProtobufConverter)
 
 ./run-microscope.sh [--clean]                      # Microscope under async-profiler, data in ~/.jeffrey-microscope

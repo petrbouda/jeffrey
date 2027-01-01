@@ -16,7 +16,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { initialVisibleWindow } from './InitialVisibleWindow';
+import { clampWindow, initialVisibleWindow, zoomWindow } from './InitialVisibleWindow';
 import TimeConverter from './TimeConverter';
 import TimeRange from '@/services/api/model/TimeRange';
 
@@ -65,5 +65,40 @@ describe('initialVisibleWindow', () => {
       start: 0,
       end: 300
     });
+  });
+});
+
+describe('clampWindow', () => {
+  const data = { min: 10, max: 100 };
+
+  it('keeps a window inside the data', () => {
+    expect(clampWindow({ start: 0, end: 200 }, data)).toEqual({ start: 10, end: 100 });
+    expect(clampWindow({ start: 20, end: 30 }, data)).toEqual({ start: 20, end: 30 });
+  });
+
+  it('cuts a window longer than allowed and keeps its start', () => {
+    expect(clampWindow({ start: 30, end: 90 }, data, 20)).toEqual({ start: 30, end: 50 });
+  });
+});
+
+describe('zoomWindow', () => {
+  const data = { min: 0, max: 100 };
+  const zoom = (start: number, end: number, around: number, factor: number) =>
+    zoomWindow({ start, end }, around, factor, data, 2);
+
+  it('zooms around a time that keeps its place', () => {
+    expect(zoom(0, 100, 25, 0.5)).toEqual({ start: 12.5, end: 62.5 });
+  });
+
+  it('stays inside the data when zooming out', () => {
+    expect(zoom(10, 30, 12, 2)).toEqual({ start: 8, end: 48 });
+    expect(zoom(0, 20, 20, 2)).toEqual({ start: 0, end: 40 });
+    expect(zoom(70, 100, 70, 2)).toEqual({ start: 40, end: 100 });
+    expect(zoom(10, 90, 50, 5)).toEqual({ start: 0, end: 100 });
+  });
+
+  it('stops at the shortest span, and does not widen a window that is shorter already', () => {
+    expect(zoom(40, 44, 42, 0.1)).toEqual({ start: 41, end: 43 });
+    expect(zoom(41, 42, 41.5, 0.5)).toEqual({ start: 41, end: 42 });
   });
 });

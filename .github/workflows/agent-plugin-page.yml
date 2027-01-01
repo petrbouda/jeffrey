@@ -31,7 +31,7 @@ jobs:
     timeout-minutes: 5
     steps:
     # The whole history: whether the server changed is read from the commit that last recorded the mocks.
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
       with:
         fetch-depth: 0
 

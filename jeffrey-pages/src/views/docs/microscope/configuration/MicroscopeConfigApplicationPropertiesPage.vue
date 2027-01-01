@@ -92,6 +92,19 @@ onMounted(() => {
             <td><code>8585</code></td>
             <td>HTTP port for the Microscope web UI. Standard Spring Boot property. Microscope sets 8585 rather than Spring Boot's own 8080, which is usually taken by the application being profiled.</td>
           </tr>
+          <tr>
+            <td><code>jeffrey.<wbr>microscope.<wbr>allowed-hosts</code></td>
+            <td>&mdash;</td>
+            <td>
+              The DNS names Microscope is opened under, comma-separated. <code>localhost</code>, an IP
+              address and a name without a dot (a container or a service) always work; any other name must
+              be listed, or the API answers <code>403</code>. A website can point a name of its own at your
+              machine, and would otherwise read your profiles through your browser. Behind a reverse proxy
+              that rewrites <code>Host</code>, list the public name too. The names in
+              <code>jeffrey.microscope.mcp.allowed-hosts</code> are accepted as well. Whatever this says,
+              a change requested by a page of another website is refused. Read at startup.
+            </td>
+          </tr>
         </tbody>
       </table>
 

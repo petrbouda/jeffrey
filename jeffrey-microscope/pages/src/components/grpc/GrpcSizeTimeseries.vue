@@ -16,12 +16,7 @@
   -->
 
 <template>
-  <ChartSection
-    title="Message Size Timeline"
-    icon="graph-up"
-    :full-width="true"
-    container-class="apex-chart-container"
-  >
+  <ChartSection title="Message Size Timeline" icon="graph-up" :full-width="true">
     <TimeSeriesChart
       :primary-data="props.requestSizeData"
       primary-title="Request Size"

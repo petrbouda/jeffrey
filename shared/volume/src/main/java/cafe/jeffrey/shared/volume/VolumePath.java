@@ -71,6 +71,15 @@ public record VolumePath(List<String> segments) {
     }
 
     /**
+     * The child of this path that a listing found under {@code name}, or empty for a name no volume
+     * path can carry. The layout could never have written one, and a foreign file beside its own must
+     * not fail the listing.
+     */
+    public Optional<VolumePath> listedChild(String name) {
+        return isPlainElement(name) ? Optional.of(resolve(name)) : Optional.empty();
+    }
+
+    /**
      * The visible child named by an id that arrived from outside, or empty when the id is not one
      * plain, visible path element: an id must neither walk out of this path nor name the volume's
      * own bookkeeping, which is what a leading dot marks.

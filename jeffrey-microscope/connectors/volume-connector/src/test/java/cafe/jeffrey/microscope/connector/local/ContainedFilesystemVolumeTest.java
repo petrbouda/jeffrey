@@ -101,6 +101,13 @@ class ContainedFilesystemVolumeTest {
         }
 
         @Test
+        void listsTheRestBesideAnEntryItCannotCarry() throws IOException {
+            Files.writeString(root.resolve("prod").resolve("back\\slash.txt"), "x");
+
+            assertEquals(List.of("notes.txt", "orders"), names(volume.list(PROD)));
+        }
+
+        @Test
         void deletesADirectoryWithEverythingUnderIt() {
             volume.delete(PROD);
 

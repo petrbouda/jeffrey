@@ -293,6 +293,7 @@ const deleteAsked = `{
         }
       }
     },
+    "requestState": "eyJ2IjoxLCJz...",
     "resultType": "input_required",
     "_meta": { "io.modelcontextprotocol/serverInfo": { "name": "jeffrey", "version": "..." } }
   }
@@ -310,6 +311,7 @@ const deleteRetry = `curl -s -X POST http://localhost:8585/api/mcp \\
     "params": {
       "name": "recordings_delete",
       "arguments": { "recordingId": "0195f0a1-..." },
+      "requestState": "eyJ2IjoxLCJz...",
       "inputResponses": {
         "confirmDeletion": { "action": "accept", "content": { "confirm": true } }
       },
@@ -534,7 +536,7 @@ const protocolError = `HTTP/1.1 404
       <DocsCodeBlock :code="deleteCall" language="bash" />
       <DocsCodeBlock :code="deleteAsked" language="json" />
 
-      <p>The client shows the form, then sends the <strong>same call again</strong> &mdash; a new <code>id</code>, the same <code>name</code> and <code>arguments</code> &mdash; with <code>inputResponses</code> under the same keys: <code>action</code> is <code>accept</code>, <code>decline</code> or <code>cancel</code>, and <code>content</code> holds the form&rsquo;s fields on an accept. Jeffrey sends no <code>requestState</code>: the arguments already name everything, and the retry is judged afresh, so a recording that became undeletable in the meantime is still refused.</p>
+      <p>The client shows the form, then sends the <strong>same call again</strong> &mdash; a new <code>id</code>, the same <code>name</code> and <code>arguments</code> &mdash; with <code>inputResponses</code> under the same keys: <code>action</code> is <code>accept</code>, <code>decline</code> or <code>cancel</code>, and <code>content</code> holds the form&rsquo;s fields on an accept. It also echoes the <code>requestState</code> it was given, which ties the answer to the call it was asked about: an answer sent with other <code>arguments</code>, or without the state, is ignored and the question is asked again, so confirming one recording never deletes another. The state is sealed with a key drawn at every start; one from before a restart is refused with <code>-32602</code>, and the call starts over without it. The retry is judged afresh, so a recording that became undeletable in the meantime is still refused.</p>
       <DocsCodeBlock :code="deleteRetry" language="bash" />
       <DocsCodeBlock :code="deleteDone" language="json" />
 

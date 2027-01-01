@@ -75,7 +75,6 @@
         <dependency>
             <groupId>com.zaxxer</groupId>
             <artifactId>HikariCP</artifactId>
-            <version>${hikaricp.version}</version>
             <scope>provided</scope>
         </dependency>
         <!-- Same shape as Hikari: brought along, inert until the application actually uses MyBatis. -->

@@ -28,8 +28,8 @@ export interface GCConfigurationData {
 export interface GCConfiguration {
   youngCollector: string;
   oldCollector: string;
-  explicitGCConcurrent: boolean;
-  explicitGCDisabled: boolean;
+  isExplicitGCConcurrent: boolean;
+  isExplicitGCDisabled: boolean;
   pauseTarget: number;
 }
 
