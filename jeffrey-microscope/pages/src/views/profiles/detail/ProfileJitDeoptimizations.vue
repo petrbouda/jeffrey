@@ -259,7 +259,7 @@
       />
       <div v-else class="distribution-grid">
         <div class="chart-container">
-          <div id="deopt-reason-distribution-chart"></div>
+          <ChartView :option="reasonOption" :height="REASON_CHART_HEIGHT" />
         </div>
         <div class="reason-card-grid">
           <div
@@ -717,9 +717,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import ApexCharts from 'apexcharts';
+import ChartView from '@shared/components/ChartView.vue';
+import { rankedBarOption } from '@shared/charts/barOptions';
 import PageHeader from '@shared/components/layout/PageHeader.vue';
 import StatsTable from '@shared/components/table/StatsTable.vue';
 import TabBar from '@shared/components/TabBar.vue';
@@ -774,7 +775,7 @@ const deoptTabs = [
 ];
 const activeTab = ref(deoptTabs[0].id);
 
-let reasonChart: ApexCharts | null = null;
+const REASON_CHART_HEIGHT = 380;
 
 const metricsData = computed(() => {
   if (!stats.value || stats.value.totalCount === 0) {
@@ -1234,64 +1235,17 @@ const setActiveTab = (tabId: string) => {
   activeTab.value = tabId;
 };
 
-// Re-render the reason-distribution chart when its tab becomes visible.
-watch(activeTab, newId => {
-  if (newId === 'distribution') {
-    nextTick(() => createReasonChart());
-  }
-});
-
-const createReasonChart = () => {
-  const chartElement = document.getElementById('deopt-reason-distribution-chart');
-  if (!chartElement || reasonDistribution.value.length === 0) {
-    return;
-  }
-
-  const tokens = getComputedStyle(document.documentElement);
-  const border = tokens.getPropertyValue('--color-border-row').trim();
-
-  const data = reasonDistribution.value.map(row => ({
-    x: row.reason,
-    y: row.count
-  }));
-  const colors = reasonDistribution.value.map(row => reasonColor(row.reason));
-
-  const options = {
-    chart: {
-      type: 'bar' as const,
-      height: 380,
-      fontFamily: 'inherit',
-      toolbar: { show: false },
-      animations: { enabled: false }
-    },
-    series: [{ name: 'Events', data }],
-    colors,
-    plotOptions: {
-      bar: {
-        horizontal: true,
-        borderRadius: 0,
-        distributed: true,
-        barHeight: '92%'
-      }
-    },
-    legend: { show: false },
-    dataLabels: {
-      enabled: true,
-      formatter: (val: number) => FormattingService.formatNumber(val),
-      style: { fontSize: '11px', colors: ['#fff'] },
-      offsetX: 30
-    },
-    xaxis: { labels: { style: { fontSize: '11px' } } },
-    yaxis: { labels: { style: { fontSize: '12px', fontWeight: 500 } } },
-    grid: { borderColor: border }
-  };
-
-  if (reasonChart) {
-    reasonChart.destroy();
-  }
-  reasonChart = new ApexCharts(chartElement, options);
-  reasonChart.render();
-};
+const reasonOption = computed(() =>
+  rankedBarOption({
+    bars: reasonDistribution.value.map(row => ({
+      label: row.reason,
+      value: row.count,
+      color: reasonColor(row.reason)
+    })),
+    seriesName: 'Events',
+    format: value => FormattingService.formatNumber(value)
+  })
+);
 
 const loadAll = async () => {
   loading.value = true;
@@ -1320,22 +1274,8 @@ const loadAll = async () => {
   }
 };
 
-watch(reasonDistribution, () => {
-  // Re-render chart if it's already created and data changes
-  if (reasonChart) {
-    nextTick(() => createReasonChart());
-  }
-});
-
 onMounted(() => {
   loadAll();
-});
-
-onUnmounted(() => {
-  if (reasonChart) {
-    reasonChart.destroy();
-    reasonChart = null;
-  }
 });
 </script>
 

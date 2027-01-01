@@ -27,8 +27,8 @@
  *
  * The emitted x is the x of the bucket's *first* point rather than that of its peak. That keeps
  * the output x-grid a pure function of `(data.length, maxPoints)`, so all series of equal length
- * decimate onto an identical grid. Stacked charts and the shared brush axis depend on that:
- * ApexCharts stacks by data-point index, and the chart component sums series index-by-index when
+ * decimate onto an identical grid. Stacked charts and the navigator depend on that:
+ * ECharts stacks points of the same time, and the chart sums series index-by-index when
  * it computes axis maxima. Picking each series' own argmax would desynchronise those grids. The
  * resulting x displacement is at most one bucket — sub-pixel at any realistic chart width.
  */

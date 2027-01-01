@@ -29,12 +29,7 @@
       <JdbcOverviewStats :jdbc-header="data.header" />
 
       <!-- JDBC Metrics Timeline -->
-      <ChartSection
-        title="JDBC Metrics Timeline"
-        icon="graph-up"
-        :full-width="true"
-        container-class="apex-chart-container"
-      >
+      <ChartSection title="JDBC Metrics Timeline" icon="graph-up" :full-width="true">
         <TimeSeriesChart
           :primary-data="data.executionTimeSerie.data || []"
           primary-title="Execution Time"

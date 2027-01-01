@@ -16,16 +16,16 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "apexcharts": "5.16.0",
     "axios": "^1.23.0",
     "bootstrap": "^5.3.9",
     "bootstrap-icons": "^1.11.3",
+    "echarts": "^6.1.0",
     "highlight.js": "^11.13.0",
     "konva": "^10.14.0",
     "mitt": "^3.0.1",
     "vue": "^3.5.49",
-    "vue-router": "^5.7.7",
-    "vue3-apexcharts": "1.8.0"
+    "vue-echarts": "^8.4.0",
+    "vue-router": "^5.7.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

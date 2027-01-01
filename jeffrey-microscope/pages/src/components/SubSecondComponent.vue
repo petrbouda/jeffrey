@@ -16,9 +16,13 @@
   -->
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue';
-import HeatmapGraph from '@/services/subsecond/HeatmapGraph';
-import DifferenceHeatmapGraph from '@/services/subsecond/DifferenceHeatmapGraph';
+import { onMounted, onUnmounted, ref, watch } from 'vue';
+import HeatmapGraph, {
+  type HeatmapStyle,
+  type SelectedCallback
+} from '@/services/subsecond/HeatmapGraph';
+import { absoluteColors, differenceColors } from '@/services/subsecond/HeatmapColors';
+import type { SecondMillis } from '@/services/subsecond/HeatmapSelection';
 import HeatmapTooltip from '@/services/subsecond/HeatmapTooltip';
 import DifferenceHeatmapTooltip from '@/services/subsecond/DifferenceHeatmapTooltip';
 import MessageBus from '@/services/MessageBus';
@@ -27,14 +31,15 @@ import TimeRange from '@/services/api/model/TimeRange';
 import { computeDifference } from '@/services/subsecond/SubSecondDifferenceUtils';
 import SubSecondData from '@/services/subsecond/model/SubSecondData';
 import MarginalRenderer from '@/services/subsecond/MarginalRenderer';
+import ChartColors from '@shared/services/ChartColors';
 import EventTypes from '@/services/EventTypes';
 import FormattingService from '@shared/services/FormattingService';
 
 const props = defineProps<{
   primaryDataProvider: SubSecondDataProvider;
-  primarySelectedCallback: any;
+  primarySelectedCallback: SelectedCallback;
   secondaryDataProvider: SubSecondDataProvider | null;
-  secondarySelectedCallback: any | null;
+  secondarySelectedCallback: SelectedCallback | null;
   tooltip: HeatmapTooltip;
   eventType: string;
   useWeight: boolean;
@@ -42,12 +47,12 @@ const props = defineProps<{
   initialTimeRange?: TimeRange;
 }>();
 
-let primaryHeatmap: HeatmapGraph | null = null;
-let secondaryHeatmap: HeatmapGraph | null = null;
-let differenceHeatmap: DifferenceHeatmapGraph | null = null;
+const primaryContainer = ref<HTMLElement | null>(null);
+const secondaryContainer = ref<HTMLElement | null>(null);
+const differenceContainer = ref<HTMLElement | null>(null);
 
-let heatmapComponent: HTMLElement;
-let resizeTimer: number | null = null;
+// The heatmaps on screen: one, or the two of an absolute comparison.
+let heatmaps: HeatmapGraph[] = [];
 
 const initialized = ref(false);
 const mode = ref<'absolute' | 'difference'>('difference');
@@ -64,8 +69,6 @@ const COLORBAR_BINS = 6;
 const showMarginal = !isDifferential;
 const marginalCanvas = ref<HTMLCanvasElement | null>(null);
 const colorbarCanvas = ref<HTMLCanvasElement | null>(null);
-let marginalRenderer: MarginalRenderer | null = null;
-let marginalRowSums: number[] | null = null;
 let marginalMax = 0;
 
 function computeRowSums(data: SubSecondData): number[] {
@@ -89,18 +92,6 @@ function marginalValueMeta(): { label: string; format: (value: number) => string
     };
   }
   return { label: 'samples', format: (value: number) => FormattingService.formatNumber(value) };
-}
-
-function renderMarginal() {
-  if (!showMarginal || marginalRenderer == null || marginalRowSums == null) {
-    return;
-  }
-  marginalRenderer.render(marginalRowSums);
-}
-
-function cssVar(name: string, fallback: string): string {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return value || fallback;
 }
 
 function parseRgb(hex: string): [number, number, number] {
@@ -140,10 +131,10 @@ function renderColorbar() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, cssWidth, cssHeight);
 
-  const cell = parseRgb(cssVar('--color-subsecond-cell', '#0022ff'));
-  const white = parseRgb(cssVar('--color-white', '#ffffff'));
-  const border = cssVar('--color-border', '#eaedf1');
-  const text = cssVar('--color-text', '#5e6e82');
+  const cell = parseRgb(ChartColors.chartColor('color-subsecond-cell'));
+  const white = parseRgb(ChartColors.chartColor('color-white'));
+  const border = ChartColors.chartColor('color-border');
+  const text = ChartColors.chartColor('color-text');
 
   const x = 14;
   const y = 6;
@@ -173,141 +164,47 @@ function renderColorbar() {
 }
 
 // Wrapper to add time range offset to selection callbacks
-function createOffsetCallback(callback: any) {
-  return (startTime: number[], endTime: number[]) => {
-    if (currentTimeRange) {
-      // Add the full time range offset (in milliseconds) if zoomed
-      const offsetMs = currentTimeRange.start;
-      // Convert [seconds, millis] to total milliseconds, add offset, convert back
-      const startMs = startTime[0] * 1000 + startTime[1] + offsetMs;
-      const endMs = endTime[0] * 1000 + endTime[1] + offsetMs;
-      callback(
-        [Math.floor(startMs / 1000), startMs % 1000],
-        [Math.floor(endMs / 1000), endMs % 1000]
-      );
-    } else {
-      callback(startTime, endTime);
-    }
+function createOffsetCallback(callback: SelectedCallback | null): SelectedCallback {
+  return (startTime: SecondMillis, endTime: SecondMillis) => {
+    // A zoomed heatmap counts its seconds from the start of the zoom.
+    const offsetMs = currentTimeRange?.start ?? 0;
+    callback?.(shifted(startTime, offsetMs), shifted(endTime, offsetMs));
   };
 }
 
+function shifted([second, millis]: SecondMillis, offsetMs: number): SecondMillis {
+  const total = second * 1000 + millis + offsetMs;
+  return [Math.floor(total / 1000), total % 1000];
+}
+
 onMounted(() => {
-  MessageBus.on(MessageBus.SIDEBAR_CHANGED, () => handleResize(null, 200));
-
-  heatmapComponent = document.getElementById('heatmaps')!;
-  if (showMarginal && marginalCanvas.value) {
-    marginalRenderer = new MarginalRenderer(marginalCanvas.value, 'primary');
-  }
-  handleResize(null);
-
-  // Add window resize event listener
-  window.addEventListener('resize', event => handleResize(event));
-
   initializeHeatmaps(props.initialTimeRange);
-  MessageBus.on(MessageBus.SUBSECOND_SELECTION_CLEAR, () => heatmapsCleanup());
+  MessageBus.on(MessageBus.SUBSECOND_SELECTION_CLEAR, clearSelections);
 });
 
 // Watch for mode changes
 watch(mode, () => {
   if (isDifferential && cachedPrimaryData && cachedSecondaryData) {
-    destroyAllHeatmaps();
-    if (mode.value === 'difference') {
-      renderDifferenceHeatmap(cachedPrimaryData, cachedSecondaryData);
-    } else {
-      renderAbsoluteHeatmaps(cachedPrimaryData, cachedSecondaryData);
-    }
-  }
-});
-
-function handleResize(event: any, delay: number = 100) {
-  if (event != null) {
-    event.preventDefault();
-  }
-
-  // The heatmap sizing is handled by flexbox (heatmap-container is flex: 1, min-width: 0);
-  // on layout changes we only need to re-align the pinned marginal to the heatmap rows.
-  if (resizeTimer) {
-    clearTimeout(resizeTimer);
-  }
-
-  resizeTimer = window.setTimeout(() => {
-    renderMarginal();
-    renderColorbar();
-  }, delay);
-}
-
-onBeforeUnmount(() => {
-  const primary = document.getElementById('primary');
-  if (primary != null) {
-    primary.innerHTML = '';
-  }
-
-  const secondary = document.getElementById('secondary');
-  if (secondary != null) {
-    secondary.innerHTML = '';
-  }
-
-  const difference = document.getElementById('difference');
-  if (difference != null) {
-    difference.innerHTML = '';
+    renderComparison(cachedPrimaryData, cachedSecondaryData);
   }
 });
 
 onUnmounted(() => {
-  heatmapsCleanup();
-  marginalRenderer?.destroy();
-  marginalRenderer = null;
-  MessageBus.off(MessageBus.SUBSECOND_SELECTION_CLEAR);
-  MessageBus.off(MessageBus.SIDEBAR_CHANGED);
+  MessageBus.off(MessageBus.SUBSECOND_SELECTION_CLEAR, clearSelections);
+  destroyHeatmaps();
 });
 
-window.addEventListener('resize', () => {
-  heatmapsCleanup();
-});
-
-function heatmapsCleanup() {
-  if (primaryHeatmap != null) {
-    primaryHeatmap.cleanup();
-  }
-  if (secondaryHeatmap != null) {
-    secondaryHeatmap.cleanup();
-  }
-  if (differenceHeatmap != null) {
-    differenceHeatmap.cleanup();
-  }
+function clearSelections() {
+  heatmaps.forEach(heatmap => heatmap.cleanup());
 }
 
-function destroyAllHeatmaps() {
-  if (primaryHeatmap != null) {
-    primaryHeatmap.destroy();
-    primaryHeatmap = null;
-  }
-  if (secondaryHeatmap != null) {
-    secondaryHeatmap.destroy();
-    secondaryHeatmap = null;
-  }
-  if (differenceHeatmap != null) {
-    differenceHeatmap.destroy();
-    differenceHeatmap = null;
-  }
-
-  // Clear containers
-  const primary = document.getElementById('primary');
-  if (primary) {
-    primary.innerHTML = '';
-  }
-  const secondary = document.getElementById('secondary');
-  if (secondary) {
-    secondary.innerHTML = '';
-  }
-  const difference = document.getElementById('difference');
-  if (difference) {
-    difference.innerHTML = '';
-  }
+function destroyHeatmaps() {
+  heatmaps.forEach(heatmap => heatmap.destroy());
+  heatmaps = [];
 }
 
 const initializeHeatmaps = (timeRange?: TimeRange) => {
-  destroyAllHeatmaps();
+  destroyHeatmaps();
   initialized.value = false;
   currentTimeRange = timeRange;
 
@@ -315,20 +212,16 @@ const initializeHeatmaps = (timeRange?: TimeRange) => {
     props.primaryDataProvider
       .provide(timeRange)
       .then(subSecondData => {
-        primaryHeatmap = new HeatmapGraph(
-          'primary',
+        drawHeatmap(
+          primaryContainer.value,
           subSecondData,
-          heatmapComponent,
-          createOffsetCallback(props.primarySelectedCallback),
-          props.tooltip,
-          props.bucketSizeMs
+          absoluteStyle(subSecondData.maxvalue),
+          props.primarySelectedCallback
         );
-        primaryHeatmap.render();
 
-        if (showMarginal) {
-          marginalRowSums = computeRowSums(subSecondData);
+        if (showMarginal && marginalCanvas.value) {
+          new MarginalRenderer(marginalCanvas.value).render(computeRowSums(subSecondData));
           marginalMax = subSecondData.maxvalue;
-          renderMarginal();
           renderColorbar();
         }
       })
@@ -361,57 +254,58 @@ function downloadAndProcessHeatmaps(timeRange?: TimeRange) {
       cachedPrimaryData = primaryData;
       cachedSecondaryData = secondaryData;
 
-      if (mode.value === 'difference') {
-        renderDifferenceHeatmap(primaryData, secondaryData);
-      } else {
-        renderAbsoluteHeatmaps(primaryData, secondaryData);
-      }
+      renderComparison(primaryData, secondaryData);
     })
     .catch(error => console.error('Error loading heatmap data:', error))
     .finally(() => (initialized.value = true));
 }
 
+function renderComparison(primaryData: SubSecondData, secondaryData: SubSecondData) {
+  destroyHeatmaps();
+  if (mode.value === 'difference') {
+    renderDifferenceHeatmap(primaryData, secondaryData);
+  } else {
+    renderAbsoluteHeatmaps(primaryData, secondaryData);
+  }
+}
+
+function drawHeatmap(
+  container: HTMLElement | null,
+  data: SubSecondData,
+  style: HeatmapStyle,
+  callback: SelectedCallback | null
+) {
+  // Null once the component was left while its data was loading.
+  if (container) {
+    heatmaps.push(
+      new HeatmapGraph(container, data, style, createOffsetCallback(callback), props.bucketSizeMs)
+    );
+  }
+}
+
+function absoluteStyle(maxValue: number): HeatmapStyle {
+  return {
+    colors: absoluteColors(maxValue),
+    tooltip: (cell, second, millis) => props.tooltip.generate(cell.value, second, millis)
+  };
+}
+
 function renderAbsoluteHeatmaps(primaryData: SubSecondData, secondaryData: SubSecondData) {
-  // Sync max values for consistent color scaling
-  const maxvalue = Math.max(primaryData.maxvalue, secondaryData.maxvalue);
-  primaryData.maxvalue = maxvalue;
-  secondaryData.maxvalue = maxvalue;
-
-  primaryHeatmap = new HeatmapGraph(
-    'primary',
-    primaryData,
-    heatmapComponent,
-    createOffsetCallback(props.primarySelectedCallback),
-    props.tooltip,
-    props.bucketSizeMs
-  );
-  primaryHeatmap.render();
-
-  secondaryHeatmap = new HeatmapGraph(
-    'secondary',
-    secondaryData,
-    heatmapComponent,
-    createOffsetCallback(props.secondarySelectedCallback),
-    props.tooltip,
-    props.bucketSizeMs
-  );
-  secondaryHeatmap.render();
+  // One scale for both, so that the same color means the same value.
+  const style = absoluteStyle(Math.max(primaryData.maxvalue, secondaryData.maxvalue));
+  drawHeatmap(primaryContainer.value, primaryData, style, props.primarySelectedCallback);
+  drawHeatmap(secondaryContainer.value, secondaryData, style, props.secondarySelectedCallback);
 }
 
 function renderDifferenceHeatmap(primaryData: SubSecondData, secondaryData: SubSecondData) {
-  const diffResult = computeDifference(primaryData, secondaryData);
-  const diffTooltip = new DifferenceHeatmapTooltip(props.eventType, props.useWeight);
-
-  differenceHeatmap = new DifferenceHeatmapGraph(
-    'difference',
-    diffResult.data,
-    diffResult.minValue,
-    diffResult.maxValue,
-    heatmapComponent,
-    createOffsetCallback(props.primarySelectedCallback),
-    diffTooltip
-  );
-  differenceHeatmap.render();
+  const { data, minValue, maxValue } = computeDifference(primaryData, secondaryData);
+  const tooltip = new DifferenceHeatmapTooltip(props.eventType, props.useWeight);
+  const style: HeatmapStyle = {
+    colors: differenceColors(minValue, maxValue),
+    tooltip: ({ value, primary, secondary }, second, millis) =>
+      tooltip.generate(value, primary, secondary, second, millis)
+  };
+  drawHeatmap(differenceContainer.value, data, style, props.primarySelectedCallback);
 }
 </script>
 
@@ -457,13 +351,13 @@ function renderDifferenceHeatmap(primaryData: SubSecondData, secondaryData: SubS
     </div>
 
     <div class="subsecond-main">
-      <div id="heatmaps" class="heatmap-container" style="overflow-x: scroll">
+      <div class="heatmap-container" style="overflow-x: scroll">
         <!-- Difference heatmap (shown in difference mode) -->
-        <div v-show="mode === 'difference' && isDifferential" id="difference"></div>
+        <div v-show="mode === 'difference' && isDifferential" ref="differenceContainer"></div>
 
         <!-- Absolute heatmaps (shown in absolute mode or non-differential) -->
-        <div v-show="mode === 'absolute' || !isDifferential" id="primary"></div>
-        <div v-show="mode === 'absolute' && isDifferential" id="secondary"></div>
+        <div v-show="mode === 'absolute' || !isDifferential" ref="primaryContainer"></div>
+        <div v-show="mode === 'absolute' && isDifferential" ref="secondaryContainer"></div>
       </div>
 
       <!-- Value colorbar legend, below the heatmap -->
@@ -501,10 +395,6 @@ function renderDifferenceHeatmap(primaryData: SubSecondData, secondaryData: SubS
 <style>
 .p-dialog {
   box-shadow: none;
-}
-
-.apexcharts-xaxistooltip {
-  display: none;
 }
 </style>
 

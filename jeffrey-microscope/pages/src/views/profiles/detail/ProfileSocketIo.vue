@@ -110,8 +110,8 @@
               <span class="selected-peer-summary">{{ selectedPeerSummary }}</span>
             </div>
             <!--
-              v-if, not v-show: ApexCharts measures its container on mount, and this tab starts
-              hidden — mounting the chart only once the tab is open keeps it from sizing to zero.
+              v-if, not v-show: this tab starts hidden, and the chart only has data to draw once a
+              peer is selected.
             -->
             <div class="selected-peer-body">
               <LoadingIndicator v-if="peerTimelineLoading" text="Loading peer timeline..." />

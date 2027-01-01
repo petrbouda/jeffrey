@@ -16,12 +16,7 @@
   -->
 
 <template>
-  <ChartSection
-    title="HTTP Metrics Timeline"
-    icon="graph-up"
-    :full-width="true"
-    container-class="apex-chart-container"
-  >
+  <ChartSection title="HTTP Metrics Timeline" icon="graph-up" :full-width="true">
     <TimeSeriesChart
       :primary-data="props.responseTimeData"
       primary-title="Response Time"

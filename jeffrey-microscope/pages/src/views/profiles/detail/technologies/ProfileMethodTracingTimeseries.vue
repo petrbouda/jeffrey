@@ -46,7 +46,6 @@
           title="Method Tracing Timeline"
           icon="graph-up"
           :full-width="true"
-          container-class="apex-chart-container"
         >
           <TimeSeriesChart
             :primary-data="durationTimeseries"

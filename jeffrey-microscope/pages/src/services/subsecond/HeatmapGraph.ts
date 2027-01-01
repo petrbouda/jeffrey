@@ -1,6 +1,6 @@
 /*
  * Jeffrey
- * Copyright (C) 2024 Petr Bouda
+ * Copyright (C) 2026 Petr Bouda
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,405 +15,252 @@
  * limitations under the License.
  */
 
-import ApexCharts from 'apexcharts';
-import SubSecondData from '@/services/subsecond/model/SubSecondData.ts';
-import HeatmapTooltip from '@/services/subsecond/HeatmapTooltip.ts';
-import SubSecondSerie from '@/services/subsecond/model/SubSecondSerie.ts';
-import HeatmapPoint from '@/services/subsecond/model/HeatmapPoint.ts';
+import { init, type EChartsType } from 'echarts/core';
+import '@shared/charts/echarts';
+import type { ChartOption } from '@shared/charts/echarts';
+import { axisStyle, baseTheme } from '@shared/charts/chartTheme';
+import ChartColors from '@shared/services/ChartColors';
+import type { HeatmapColors } from '@/services/subsecond/HeatmapColors';
+import HeatmapSelection, {
+  type CellBlock,
+  type SecondMillis
+} from '@/services/subsecond/HeatmapSelection';
+import HeatmapPoint from '@/services/subsecond/model/HeatmapPoint';
+import type SubSecondData from '@/services/subsecond/model/SubSecondData';
+import type SubSecondSerie from '@/services/subsecond/model/SubSecondSerie';
 
+const MILLIS_IN_SECOND = 1000;
+const DEFAULT_COLUMNS = 300;
+const SECONDS_LABEL_STEP = 5;
+const MILLIS_LABEL_STEP = 100;
+
+/** Pixels per cell, and around the cells. Fixed, so that a cell looks the same at any length. */
+export const CELL_SIZE = 10;
+export const PLOT_TOP = 10;
+const PLOT_LEFT = 40;
+const PLOT_RIGHT = 10;
+const PLOT_BOTTOM = 30;
+
+/** Browsers refuse a canvas beyond these limits; a long or fine heatmap is drawn at a lower density. */
+const MAX_CANVAS_SIDE = 16_384;
+const MAX_CANVAS_PIXELS = 64_000_000;
+
+const SELECTION_COLOR = 'rgba(0, 0, 0, 0.2)';
+
+export type SelectedCallback = (start: SecondMillis, end: SecondMillis) => void;
+
+/** One cell as a series point holds it; a difference also carries the two values it came from. */
+export interface HeatmapCell {
+  value: number;
+  primary: number;
+  secondary: number;
+}
+
+/** What tells one kind of heatmap from another: its colors and its tooltip. */
+export interface HeatmapStyle {
+  colors: HeatmapColors;
+  tooltip: (cell: HeatmapCell, second: number, millis: string) => string;
+}
+
+/** What ECharts reports for a cell; only the fields read here. */
+interface CellEvent {
+  value: [number, number, number, number, number];
+}
+
+interface SeriePoint {
+  x?: number;
+  y?: number;
+  primary?: number;
+  secondary?: number;
+  [index: number]: number;
+}
+
+/**
+ * The sub-second heatmap: a column per second, a row per bucket within it, counted from the bottom.
+ * Picking two cells selects the time between them; the next click clears the selection.
+ */
 export default class HeatmapGraph {
-  private readonly heatmapElement: HTMLElement;
-  private readonly elementQueryId: string;
-  private readonly maxValue: number;
-  private readonly selectedCallback: any;
-  private readonly elementHeatmaps: HTMLElement;
-  private readonly heatmap: ApexCharts;
-  private readonly scrollerElement: HTMLElement;
-  private readonly heatmapTooltip: HeatmapTooltip;
+  private readonly chart: EChartsType;
+  private readonly rowCount: number;
 
-  // definition of the heatmap — bucket width (ms) and row count are derived from the data so the
-  // same renderer serves any resolution (default 20 ms / 50 rows, or e.g. 1–5 ms for Period Detail)
-  private readonly millisInBucket: number;
-  private readonly sizeY: number;
-  private readonly cellWidth = 10; // pixels per column (second)
-  private readonly cellHeight = 10; // pixels per row (bucket)
-
-  private firstSelected: HeatmapPoint | null = null;
-
-  private highlightedAreas: HTMLDivElement[] = [];
-  private strokeWidth: number | null = null;
+  private firstPicked: HeatmapPoint | null = null;
+  private hasSelection = false;
 
   constructor(
-    elementId: string,
+    container: HTMLElement,
     data: SubSecondData,
-    elementHeatmaps: HTMLElement,
-    selectedCallback: any,
-    heatmapTooltip: HeatmapTooltip,
-    bucketSizeMs: number = 20
+    style: HeatmapStyle,
+    private readonly selectedCallback: SelectedCallback,
+    private readonly bucketMillis: number = 20
   ) {
-    this.heatmapTooltip = heatmapTooltip;
-    this.millisInBucket = bucketSizeMs;
-    this.sizeY = data.series.length > 0 ? data.series.length : 1000 / bucketSizeMs;
-    this.maxValue = data.maxvalue;
-    this.selectedCallback = selectedCallback;
-    this.elementHeatmaps = elementHeatmaps;
-    this.elementQueryId = '#' + elementId;
-    this.heatmapElement = document.querySelector(this.elementQueryId)!;
-    this.heatmap = new ApexCharts(this.heatmapElement, this.#options(data.series));
-    this.scrollerElement = this.heatmapElement.parentElement!;
-    this.scrollerElement.onscroll = () => {
-      this.#removeHighlightedAreas();
-    };
+    this.rowCount = data.series.length || MILLIS_IN_SECOND / bucketMillis;
+    const columnCount = data.series[0]?.data.length || DEFAULT_COLUMNS;
+    const width = PLOT_LEFT + columnCount * CELL_SIZE + PLOT_RIGHT;
+    const height = PLOT_TOP + this.rowCount * CELL_SIZE + PLOT_BOTTOM;
+    container.style.width = `${width}px`;
+    container.style.height = `${height}px`;
+
+    this.chart = init(container, baseTheme(), {
+      renderer: 'canvas',
+      width,
+      height,
+      devicePixelRatio: pixelRatio(width, height)
+    });
+    this.chart.setOption(this.option(data.series, columnCount, style));
+    this.chart.on('click', params => this.onPick((params as unknown as CellEvent).value));
   }
 
-  render() {
-    this.heatmap.render();
-    this.#setupTooltipPositionAndStyle();
-
-    // Wait for the heatmap to be fully rendered before accessing rect elements
-    setTimeout(() => {
-      this.#setupStrokeWidth();
-    }, 150);
+  /** Forgets a selection, finished or not. */
+  cleanup(): void {
+    this.firstPicked = null;
+    this.hasSelection = false;
+    this.shade([]);
   }
 
-  #setupStrokeWidth() {
-    const rect: Element | null = document.querySelector(
-      this.elementQueryId + ' rect[i="' + (this.sizeY - 1) + '"][j="0"]'
+  destroy(): void {
+    this.chart.dispose();
+  }
+
+  private option(series: SubSecondSerie[], columnCount: number, style: HeatmapStyle): ChartOption {
+    const axis = axisStyle();
+    const seconds = Array.from({ length: columnCount }, (_, column) =>
+      String(pointOf(series[0]?.data[column]).x ?? column)
     );
-    if (rect) {
-      const strokeWidthAttr = rect.getAttribute('stroke-width');
-      if (strokeWidthAttr) {
-        this.strokeWidth = parseInt(strokeWidthAttr) / 2;
-      }
-    } else {
-      // Retry after a longer delay if the rect element is not ready yet
-      setTimeout(() => {
-        this.#setupStrokeWidth();
-      }, 200);
-    }
-  }
-
-  #setupTooltipPositionAndStyle() {
-    const el: Element = this.heatmapElement.getElementsByClassName(
-      'apexcharts-tooltip apexcharts-theme-light'
-    )[0];
-    if (el) {
-      el.setAttribute(
-        'style',
-        'background: transparent; padding: 10px; border: none; box-shadow: none;'
-      );
-    } else {
-      // Retry after a short delay if the tooltip element is not ready yet
-      setTimeout(() => {
-        const retryEl: Element = this.heatmapElement.getElementsByClassName(
-          'apexcharts-tooltip apexcharts-theme-light'
-        )[0];
-        if (retryEl) {
-          retryEl.setAttribute(
-            'style',
-            'background: transparent; padding: 10px; border: none; box-shadow: none;'
+    const millis = Array.from({ length: this.rowCount }, (_, row) =>
+      String(row * this.bucketMillis)
+    );
+    return {
+      animation: false,
+      grid: {
+        left: PLOT_LEFT,
+        top: PLOT_TOP,
+        width: columnCount * CELL_SIZE,
+        height: this.rowCount * CELL_SIZE,
+        outerBoundsMode: 'none'
+      },
+      xAxis: {
+        ...axis,
+        type: 'category',
+        data: seconds,
+        splitLine: { show: false },
+        axisLabel: { ...axis.axisLabel, interval: everyMultipleOf(SECONDS_LABEL_STEP) }
+      },
+      yAxis: {
+        ...axis,
+        type: 'category',
+        data: millis,
+        splitLine: { show: false },
+        axisLabel: { ...axis.axisLabel, interval: everyMultipleOf(MILLIS_LABEL_STEP) }
+      },
+      visualMap: style.colors,
+      tooltip: {
+        // The heatmap scrolls inside its container, which would cut the tooltip off.
+        appendTo: 'body',
+        backgroundColor: 'transparent',
+        borderWidth: 0,
+        padding: 0,
+        extraCssText: 'box-shadow: none;',
+        formatter: (params: unknown) => {
+          const [column, row, value, primary, secondary] = (params as CellEvent).value;
+          const from = row * this.bucketMillis;
+          return style.tooltip(
+            { value, primary, secondary },
+            column,
+            `${from}-${from + this.bucketMillis}`
           );
         }
-      }, 100);
-    }
-  }
-
-  cleanup() {
-    this.#removeHighlightedAreas();
-    this.firstSelected = null;
-  }
-
-  destroy() {
-    this.cleanup();
-    this.heatmap.destroy();
-  }
-
-  #options(seriesData: SubSecondSerie[]) {
-    // Calculate width based on number of columns (seconds)
-    const numColumns =
-      seriesData.length > 0 && seriesData[0].data.length > 0 ? seriesData[0].data.length : 300; // default to 300 seconds (5 minutes)
-    // Width is exactly one cell per column so cells keep a consistent size regardless of how many
-    // columns there are (a narrow window must not stretch its cells wider than a full recording).
-    const chartWidth = numColumns * this.cellWidth;
-
-    // Single source of truth for the cell hue, shared with the marginal colorbar legend
-    const cellColor =
-      getComputedStyle(document.documentElement)
-        .getPropertyValue('--color-subsecond-cell')
-        .trim() || '#0022ff';
-
-    return {
-      chart: {
-        height: Math.max(500, this.sizeY * this.cellHeight),
-        width: chartWidth,
-        type: 'heatmap' as const,
-        offsetY: -20,
-        selection: {
-          enabled: false
-        },
-        animations: {
-          enabled: false
-        },
-        toolbar: {
-          show: false
-        },
-        events: {
-          click: (_event: MouseEvent, _chartContext?: unknown, selected?: HeatmapPoint) => {
-            if (selected !== undefined) {
-              this.#onClick(selected);
-            }
-          }
+      },
+      series: [
+        {
+          type: 'heatmap',
+          data: series.flatMap((serie, row) =>
+            serie.data.map((raw, column) => {
+              const { y, primary, secondary } = pointOf(raw);
+              return [column, row, y ?? 0, primary ?? 0, secondary ?? 0];
+            })
+          ),
+          itemStyle: { borderColor: ChartColors.chartColor('color-white'), borderWidth: 1 },
+          emphasis: { itemStyle: { borderColor: ChartColors.chartColor('color-text') } },
+          // Drawn in one go: in chunks, the selection would lie under the later ones.
+          progressive: 0
         }
-      },
-      yaxis: {
-        labels: {
-          formatter: function (value: number) {
-            return value % 100 === 0 ? String(value) : '';
-          }
-        },
-        min: 0,
-        max: this.maxValue
-      },
-      xaxis: {
-        tickPlacement: 'on',
-        labels: {
-          formatter: function (value: number) {
-            if (value % 5 === 0) {
-              return String(value);
-            }
-            return '';
-          }
-        }
-      },
-      colors: [cellColor],
-      plotOptions: {
-        heatmap: {
-          shadeIntensity: 1
-        }
-      },
-      dataLabels: {
-        enabled: false
-      },
-      tooltip: {
-        custom: (options: any) => {
-          const series = options.series;
-          const seriesIndex = options.seriesIndex;
-          const dataPointIndex = options.dataPointIndex;
-          const w = options.w;
-
-          const timeBucket = seriesIndex * this.millisInBucket;
-
-          if (w.globals.seriesNames[seriesIndex] !== '') {
-            const value = series[seriesIndex][dataPointIndex];
-            const second = dataPointIndex;
-            const millis = `${timeBucket}-${timeBucket + this.millisInBucket}`;
-            return this.heatmapTooltip.generate(value, second, millis);
-          } else {
-            return '';
-          }
-        }
-      },
-      series: seriesData
+      ]
     };
   }
 
-  #onClick(selected: HeatmapPoint) {
-    if (selected.dataPointIndex === -1 && selected.seriesIndex === -1) {
+  private onPick([column, row]: CellEvent['value']): void {
+    if (this.hasSelection) {
+      this.cleanup();
       return;
     }
-
-    // Area is selected, and we want to remove it using the next click
-    if (this.firstSelected == null && this.highlightedAreas.length != 0) {
-      this.#removeHighlightedAreas();
-      this.#removeCellSelection(selected.seriesIndex, selected.dataPointIndex);
+    const picked = new HeatmapPoint(row, column);
+    if (this.firstPicked === null) {
+      this.firstPicked = picked;
+      this.shade([{ fromColumn: column, toColumn: column, fromRow: row, toRow: row }]);
       return;
     }
-
-    if (this.firstSelected == null) {
-      // Clone the selection to avoid ApexCharts reusing/mutating the object
-      this.firstSelected = { ...selected };
-      this.#removeHighlightedAreas();
-    } else {
-      this.highlightedAreas = this.#calculateHighlightedArea(
-        this.firstSelected.dataPointIndex,
-        this.firstSelected.seriesIndex,
-        selected.dataPointIndex,
-        selected.seriesIndex
-      );
-
-      // visualize highlighted areas
-      this.highlightedAreas.forEach(function (el: HTMLDivElement) {
-        document.body.appendChild(el);
-      });
-
-      const startEndTime = this.#calculateStartEnd(
-        this.firstSelected.dataPointIndex,
-        this.firstSelected.seriesIndex,
-        selected.dataPointIndex,
-        selected.seriesIndex
-      );
-
-      this.selectedCallback(startEndTime[0], startEndTime[1]);
-
-      this.#removeCellSelection(selected.seriesIndex, selected.dataPointIndex);
-      this.firstSelected = null;
-    }
-  }
-
-  #removeHighlightedAreas() {
-    if (this.highlightedAreas.length != 0) {
-      this.highlightedAreas.forEach(function (el) {
-        el.remove();
-      });
-    }
-    this.highlightedAreas = [];
-  }
-
-  #calculateHighlightedArea(x1: number, y1: number, x2: number, y2: number): HTMLDivElement[] {
-    if (x1 > x2 || (x1 === x2 && y1 > y2)) {
-      return this.#_calculateHighlightedArea(x2, y2, x1, y1);
-    } else {
-      return this.#_calculateHighlightedArea(x1, y1, x2, y2);
-    }
-  }
-
-  #_calculateHighlightedArea(x1: number, y1: number, x2: number, y2: number): HTMLDivElement[] {
-    const strokeWidth = this.strokeWidth!;
-
-    const rect = document
-      .querySelector(this.elementQueryId + ' rect[i="' + (this.sizeY - 1) + '"][j="0"]')!
-      .getBoundingClientRect();
-
-    const scrollLeft = this.scrollerElement.scrollLeft;
-
-    // single column selection
-    if (x1 == x2) {
-      const rectHeight = (y2 - y1 + 1) * rect.height;
-      const rectWidth = rect.width;
-      const rectTop = (this.sizeY - y2 - 1) * rect.height + rect.top + window.scrollY;
-      const rectLeft = rect.width * x1 + rect.left + this.elementHeatmaps.scrollLeft;
-      return [
-        this.#createHighlightElement(
-          rectLeft - scrollLeft,
-          rectTop + strokeWidth,
-          rectHeight,
-          rectWidth
-        )
-      ];
-    }
-
-    const rects = [];
-
-    // the first column
-    const fRectHeight = (this.sizeY - y1) * rect.height;
-    const fRectWidth = rect.width;
-    const fRectTop = rect.top + +window.scrollY;
-    const fRectLeft = rect.width * x1 + rect.left + this.elementHeatmaps.scrollLeft;
-    rects.push(
-      this.#createHighlightElement(
-        fRectLeft - scrollLeft,
-        fRectTop + strokeWidth,
-        fRectHeight,
-        fRectWidth
-      )
+    const selection = new HeatmapSelection(this.firstPicked, picked);
+    this.firstPicked = null;
+    this.hasSelection = true;
+    this.shade(selection.blocks(this.rowCount));
+    this.selectedCallback(
+      selection.startTime(this.bucketMillis),
+      selection.endTime(this.bucketMillis)
     );
+  }
 
-    // the last column
-    const lRectHeight = (y2 + 1) * rect.height;
-    const lRectWidth = rect.width;
-    const lRectTop = (this.sizeY - y2 - 1) * rect.height + rect.top + +window.scrollY;
-    const lRectLeft = rect.width * x2 + rect.left + this.elementHeatmaps.scrollLeft;
-    rects.push(
-      this.#createHighlightElement(
-        lRectLeft - scrollLeft,
-        lRectTop + strokeWidth,
-        lRectHeight,
-        lRectWidth
-      )
+  /** Lays a shade over blocks of cells; part of the chart, so it scrolls with the cells. */
+  private shade(blocks: CellBlock[]): void {
+    this.chart.setOption(
+      {
+        graphic: {
+          elements: blocks.map(block => ({
+            type: 'rect',
+            silent: true,
+            z: 10,
+            shape: this.pixels(block),
+            style: { fill: SELECTION_COLOR }
+          }))
+        }
+      },
+      { replaceMerge: ['graphic'] }
     );
-
-    // rectangle between the first and the last columns
-    if (x2 - x1 > 1) {
-      const mRectHeight = this.sizeY * rect.height;
-      const mRectWidth = rect.width * (x2 - x1 - 1);
-      const mRectTop = rect.top + +window.scrollY;
-      const mRectLeft = rect.width * (x1 + 1) + rect.left + this.elementHeatmaps.scrollLeft;
-      rects.push(
-        this.#createHighlightElement(
-          mRectLeft - scrollLeft,
-          mRectTop + strokeWidth,
-          mRectHeight,
-          mRectWidth
-        )
-      );
-    }
-    return rects;
   }
 
-  #createHighlightElement(x: number, y: number, height: number, width: number): HTMLDivElement {
-    const area: HTMLDivElement = document.createElement('div') as HTMLDivElement;
-    area.setAttribute(
-      'style',
-      'width: ' +
-        width +
-        'px;' +
-        ' height: ' +
-        height +
-        'px; ' +
-        'position: absolute; overflow: hidden; background-color:rgba(0,0,0,0.2); ' +
-        'top: ' +
-        y +
-        'px; left:' +
-        x +
-        'px'
-    );
-
-    area.addEventListener('click', () => this.#removeHighlightedAreas());
-    return area;
+  private pixels(block: CellBlock): { x: number; y: number; width: number; height: number } {
+    return {
+      x: PLOT_LEFT + block.fromColumn * CELL_SIZE,
+      y: PLOT_TOP + (this.rowCount - 1 - block.toRow) * CELL_SIZE,
+      width: (block.toColumn - block.fromColumn + 1) * CELL_SIZE,
+      height: (block.toRow - block.fromRow + 1) * CELL_SIZE
+    };
   }
+}
 
-  #calculateStartEnd(x1: number, y1: number, x2: number, y2: number) {
-    // Ensure values are numbers (ApexCharts may return strings)
-    const col1 = Number(x1);
-    const row1 = Number(y1);
-    const col2 = Number(x2);
-    const row2 = Number(y2);
+/** A cell arrives as `[x, y]` from the backend and as `{x, y, primary, secondary}` from a difference. */
+function pointOf(raw: unknown): { x?: number; y?: number; primary?: number; secondary?: number } {
+  const point = (raw ?? {}) as SeriePoint;
+  return {
+    x: point.x ?? point[0],
+    y: point.y ?? point[1],
+    primary: point.primary,
+    secondary: point.secondary
+  };
+}
 
-    // Ensure start is before end: compare by column first, then by row within same column
-    // Note: row is seriesIndex (bucket), where LOWER index = EARLIER time within a second
-    const firstIsBefore = col1 < col2 || (col1 === col2 && row1 <= row2);
-    if (firstIsBefore) {
-      return [this.#calculateStartTime(col1, row1), this.#calculateEndTime(col2, row2)];
-    } else {
-      return [this.#calculateStartTime(col2, row2), this.#calculateEndTime(col1, row1)];
-    }
-  }
+function everyMultipleOf(step: number): (index: number, label: string) => boolean {
+  return (_, label) => Number(label) % step === 0;
+}
 
-  #calculateStartTime(second: number, millis: number) {
-    // Ensure values are numbers (ApexCharts may return strings)
-    const sec = Number(second);
-    const ms = Number(millis);
-    return [sec, ms * this.millisInBucket];
-  }
-
-  #calculateEndTime(second: number, millis: number) {
-    // Ensure values are numbers (ApexCharts may return strings)
-    const sec = Number(second);
-    const ms = Number(millis);
-    // Use exclusive upper bound (-1) to match heatmap bucket boundaries.
-    // Bucket N contains events where: N*20 <= millisInSecond < (N+1)*20
-    // So end time should be (N+1)*20 - 1 to exclude events in the next bucket.
-    const endTimeMillis = ms * this.millisInBucket + this.millisInBucket - 1;
-    if (endTimeMillis >= 1000) {
-      return [sec + 1, 0];
-    } else {
-      return [sec, endTimeMillis];
-    }
-  }
-
-  #removeCellSelection(row: number, column: number) {
-    document
-      .querySelector(this.elementQueryId + ' rect[i="' + row + '"][j="' + column + '"]')!
-      .removeAttribute('selected');
-  }
+/** The density of the canvas: the screen's, or lower where the browser's limits ask for it. */
+export function pixelRatio(
+  width: number,
+  height: number,
+  screen: number = window.devicePixelRatio || 1
+): number {
+  return Math.min(
+    screen,
+    MAX_CANVAS_SIDE / Math.max(width, height),
+    Math.sqrt(MAX_CANVAS_PIXELS / (width * height))
+  );
 }

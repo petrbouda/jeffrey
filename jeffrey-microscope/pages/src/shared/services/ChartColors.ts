@@ -17,7 +17,7 @@
 
 /**
  * Resolves chart colors from the design tokens in design-tokens.css so chart
- * components (ApexCharts options, donut series) never hardcode hex palettes.
+ * components never hardcode hex palettes.
  * Values are read once from the computed :root style and cached; fallbacks
  * keep charts rendering in non-DOM environments (unit tests, SSR).
  */
@@ -38,6 +38,7 @@ const FALLBACKS: Record<string, string> = {
   'chart-color-primary': '#2e93fa',
   'chart-color-secondary': '#e53935',
   'chart-color-highlight': '#8e44ad',
+  'color-subsecond-cell': '#0022ff',
   'color-primary': '#5e64ff',
   'color-success': '#00d27a',
   'color-danger': '#e63757',
@@ -49,6 +50,7 @@ const FALLBACKS: Record<string, string> = {
   'color-violet': '#8b5cf6',
   'color-accent-blue': '#0d6efd',
   'color-purple': '#6f42c1',
+  'color-text': '#5e6e82',
   'color-text-muted': '#748194'
 };
 
@@ -108,5 +110,13 @@ export default class ChartColors {
   static seriesColor(index: number): string {
     const normalized = ((index % SERIES_TOKEN_COUNT) + SERIES_TOKEN_COUNT) % SERIES_TOKEN_COUNT;
     return resolveToken(`chart-series-${normalized + 1}`);
+  }
+
+  /** A `#rgb` or `#rrggbb` color at the given opacity. */
+  static withAlpha(hex: string, alpha: number): string {
+    const digits = hex.replace('#', '');
+    const full = digits.length === 3 ? [...digits].map(digit => digit + digit).join('') : digits;
+    const rgb = parseInt(full, 16);
+    return `rgba(${(rgb >> 16) & 255}, ${(rgb >> 8) & 255}, ${rgb & 255}, ${alpha})`;
   }
 }

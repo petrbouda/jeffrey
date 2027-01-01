@@ -18,7 +18,7 @@ A modern user interface for Jeffrey Microscope - a tool for collecting, parsing,
 - TypeScript
 - Bootstrap 5
 - Vue Router
-- ApexCharts for visualization
+- ECharts (Apache-2.0) for visualization
 - Konva for canvas-based graphics
 
 ## Project Structure

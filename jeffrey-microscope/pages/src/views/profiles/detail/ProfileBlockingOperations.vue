@@ -50,7 +50,12 @@
               <i class="bi bi-arrows-angle-expand me-1"></i>Reset zoom
             </button>
           </div>
-          <div id="blocking-occurrences-chart"></div>
+          <ChartView
+            ref="occurrencesChart"
+            :option="occurrencesOption"
+            :height="OCCURRENCES_HEIGHT"
+            @rendered.once="enableDragZoom"
+          />
         </div>
       </div>
 
@@ -455,9 +460,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import ApexCharts from 'apexcharts';
+import ChartView from '@shared/components/ChartView.vue';
+import { lineOption, RESET_ZOOM, SELECT_ZOOM } from '@shared/charts/lineOption';
 
 import PageHeader from '@shared/components/layout/PageHeader.vue';
 import StatsTable from '@shared/components/table/StatsTable.vue';
@@ -556,87 +562,31 @@ const tabs = computed<TabBarItem[]>(() => [
   { id: 'about', label: 'How It Works', icon: 'book' }
 ]);
 
-let occurrencesChart: ApexCharts | null = null;
+const OCCURRENCES_HEIGHT = 380;
+const NANOS_IN_SECOND = 1_000_000_000;
 
-// One line per blocking type, occurrences/sec. x is seconds-from-start (as every Jeffrey timeline),
-// formatted as a duration. Five series exceed TimeSeriesChart's 3-series limit, hence custom ApexCharts.
-const createOccurrencesChart = async (): Promise<void> => {
-  const rawSeries = timeline.value?.series ?? [];
-  if (rawSeries.length === 0) {
-    return;
-  }
+const occurrencesChart = ref<InstanceType<typeof ChartView> | null>(null);
 
-  await nextTick();
-  const chartElement = document.getElementById('blocking-occurrences-chart');
-  if (!chartElement) {
-    return;
-  }
+// One line per blocking type. x is seconds-from-start (as every Jeffrey timeline), formatted as a
+// duration.
+const occurrencesOption = computed(() =>
+  lineOption({
+    series: timeline.value?.series ?? [],
+    xTitle: 'Elapsed Time',
+    yTitle: 'Occurrences / sec',
+    formatX: seconds => FormattingService.formatDuration(seconds * NANOS_IN_SECOND),
+    formatY: value => FormattingService.formatNumber(value)
+  })
+);
 
-  const series = rawSeries.map(serie => ({ name: serie.name, data: serie.data }));
-
-  const options = {
-    chart: {
-      type: 'line' as const,
-      height: 380,
-      fontFamily: 'inherit',
-      toolbar: { show: false },
-      zoom: {
-        enabled: true,
-        type: 'x' as const,
-        autoScaleYaxis: true
-      }
-    },
-    series,
-    dataLabels: { enabled: false },
-    stroke: { curve: 'smooth' as const, width: 2 },
-    xaxis: {
-      type: 'numeric' as const,
-      title: { text: 'Elapsed Time', style: { fontSize: '12px' } },
-      labels: {
-        style: { fontSize: '10px' },
-        formatter: (value: string) =>
-          FormattingService.formatDuration(Number(value) * 1_000_000_000)
-      }
-    },
-    yaxis: {
-      title: { text: 'Occurrences / sec', style: { fontSize: '12px' } },
-      labels: {
-        style: { fontSize: '10px' },
-        formatter: (value: number) => FormattingService.formatNumber(value)
-      }
-    },
-    legend: { position: 'bottom' as const },
-    tooltip: {
-      x: { formatter: (value: number) => FormattingService.formatDuration(value * 1_000_000_000) }
-    },
-    grid: { borderColor: '#e7e7e7', strokeDashArray: 3 }
-  } as ApexCharts.ApexOptions;
-
-  if (occurrencesChart) {
-    occurrencesChart.destroy();
-  }
-  occurrencesChart = new ApexCharts(chartElement, options);
-  occurrencesChart.render();
+const enableDragZoom = (): void => {
+  occurrencesChart.value?.dispatchAction(SELECT_ZOOM);
 };
 
 // Clears any active x-axis zoom, returning the chart to its full starting range.
 const resetOccurrencesZoom = (): void => {
-  if (occurrencesChart) {
-    occurrencesChart.updateOptions({ xaxis: { min: undefined, max: undefined } });
-  }
+  occurrencesChart.value?.dispatchAction(RESET_ZOOM);
 };
-
-watch(activeTab, newId => {
-  if (newId === 'occurrences') {
-    createOccurrencesChart();
-  }
-});
-
-onUnmounted(() => {
-  if (occurrencesChart) {
-    occurrencesChart.destroy();
-  }
-});
 
 const metricsData = computed(() => {
   if (!overview.value) {
@@ -710,7 +660,6 @@ onMounted(async () => {
     sleeps.value = sleepsResult;
 
     loading.value = false;
-    createOccurrencesChart();
   } catch (e) {
     console.error('Failed to load blocking operations data:', e);
     error.value = true;

@@ -39,7 +39,7 @@
     <!-- Pause Distribution Tab -->
     <div v-show="activeTab === 'distribution'">
       <div class="chart-container">
-        <div id="gc-pause-distribution-chart"></div>
+        <ChartView :option="distributionOption" :height="CHART_HEIGHT" />
       </div>
     </div>
 
@@ -48,7 +48,7 @@
       <div v-if="gcSummary" class="row">
         <div class="col-md-6">
           <div class="chart-container">
-            <div id="gc-efficiency-pie-chart"></div>
+            <DonutWithLegend :data="efficiencyDonut" :tooltip-formatter="formatShare" />
           </div>
         </div>
         <div class="col-md-6">
@@ -291,7 +291,7 @@
           use-case="Objects drifting toward the top of the stack are about to be promoted — a tall, top-heavy stack signals premature promotion."
         />
         <div class="chart-container">
-          <div id="gc-tenuring-stacked-chart"></div>
+          <ChartView :option="tenuringOption" :height="CHART_HEIGHT" />
         </div>
 
         <DataTable class="mt-4">
@@ -913,11 +913,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import GcNotRecordedAlert from '@/components/alerts/GcNotRecordedAlert.vue';
 import FeatureType from '@/services/api/model/FeatureType';
 import { useRoute } from 'vue-router';
-import ApexCharts from 'apexcharts';
+import ChartView from '@shared/components/ChartView.vue';
+import DonutWithLegend, { type DonutChartData } from '@shared/components/DonutWithLegend.vue';
+import { columnOption, stackedBytesOption } from '@shared/charts/barOptions';
+import ChartColors from '@shared/services/ChartColors';
 import PageHeader from '@shared/components/layout/PageHeader.vue';
 import GCMetricsStatsRow from '@/components/gc/GCMetricsStatsRow.vue';
 import LoadingState from '@shared/components/LoadingState.vue';
@@ -1113,10 +1116,7 @@ const clearPauseTypeFilters = () => {
   pauseTypeActiveFilters.value = new Set();
 };
 
-// Chart instances
-let distributionChart: ApexCharts | null = null;
-let efficiencyChart: ApexCharts | null = null;
-let tenuringChart: ApexCharts | null = null;
+const CHART_HEIGHT = 380;
 
 // GC Overview Data
 const gcOverviewData = ref<GCOverviewData>();
@@ -1207,166 +1207,50 @@ const showConcurrentEventDetails = (event: ConcurrentEvent) => {
   showEventDetailsModal.value = true;
 };
 
-// Create pause distribution chart
-const createDistributionChart = async () => {
-  await nextTick();
+const distributionOption = computed(() =>
+  columnOption({
+    bars: (gcOverviewData.value?.pauseDistribution?.buckets ?? []).map(bucket => ({
+      label: bucket.range,
+      value: bucket.count
+    })),
+    seriesName: 'GC Events',
+    color: ChartColors.chartColor('color-accent-blue'),
+    categoryTitle: 'Pause Time Range',
+    valueTitle: 'Number of Events',
+    format: value => `${value} events`,
+    showValues: true
+  })
+);
 
-  const chartElement = document.getElementById('gc-pause-distribution-chart');
-  if (!chartElement) {
-    console.warn('Distribution chart element not found');
-    return;
-  }
+const formatShare = (percent: number): string => `${percent.toFixed(1)}%`;
 
-  const distributionData = gcOverviewData.value?.pauseDistribution?.buckets;
-
-  if (!distributionData || distributionData.length === 0) {
-    console.warn('No pause distribution data available');
-    return;
-  }
-
-  const options = {
-    chart: {
-      type: 'bar' as const,
-      height: 380,
-      fontFamily: 'inherit',
-      animations: {
-        enabled: true,
-        easing: 'easeinout',
-        speed: 800
-      },
-      toolbar: {
-        show: false
-      }
-    },
-    series: [
-      {
-        name: 'GC Events',
-        data:
-          distributionData?.map(bucket => ({
-            x: bucket.range,
-            y: bucket.count
-          })) || []
-      }
-    ],
-    plotOptions: {
-      bar: {
-        horizontal: false,
-        columnWidth: '70%',
-        borderRadius: 4,
-        dataLabels: {
-          position: 'top'
-        }
-      }
-    },
-    dataLabels: {
-      enabled: true,
-      formatter: (val: number) => val.toString(),
-      offsetY: -20,
-      style: {
-        fontSize: '10px',
-        colors: ['#304758']
-      }
-    },
-    xaxis: {
-      title: {
-        text: 'Pause Time Range',
-        style: {
-          fontSize: '12px'
-        }
-      },
-      labels: {
-        style: {
-          fontSize: '10px'
-        }
-      }
-    },
-    yaxis: {
-      title: {
-        text: 'Number of Events',
-        style: {
-          fontSize: '12px'
-        }
-      },
-      labels: {
-        style: {
-          fontSize: '10px'
-        }
-      }
-    },
-    colors: ['#007bff'],
-    tooltip: {
-      y: {
-        formatter: (value: number) => value + ' events'
-      }
-    },
-    grid: {
-      borderColor: '#e7e7e7',
-      strokeDashArray: 3
-    }
-  };
-
-  if (distributionChart) {
-    distributionChart.destroy();
-  }
-
-  distributionChart = new ApexCharts(chartElement, options);
-  distributionChart.render();
-};
-
-// Create efficiency pie chart
-const createEfficiencyChart = async () => {
-  await nextTick();
-
-  const chartElement = document.getElementById('gc-efficiency-pie-chart');
-  if (!chartElement) {
-    return;
-  }
-
+const efficiencyDonut = computed<DonutChartData>(() => {
   const efficiency = gcOverviewData.value?.efficiency;
-  const throughput = efficiency?.throughputPercentage;
-  const overhead = efficiency?.overheadPercentage;
-
-  const options = {
-    chart: {
-      type: 'donut' as const,
-      height: 380,
-      fontFamily: 'inherit'
+  const slices = [
+    {
+      label: 'Application Time',
+      percent: efficiency?.throughputPercentage ?? 0,
+      color: ChartColors.chartColor('color-success')
     },
-    series: [throughput || 0, overhead || 0],
-    labels: ['Application Time', 'GC Time'],
-    colors: ['#28a745', '#ffc107'],
-    plotOptions: {
-      pie: {
-        donut: {
-          size: '70%',
-          labels: {
-            show: true,
-            total: {
-              show: true,
-              label: 'Throughput',
-              formatter: () => `${throughput?.toFixed(1) || '0'}%`
-            }
-          }
-        }
-      }
-    },
-    legend: {
-      position: 'bottom' as const
-    },
-    tooltip: {
-      y: {
-        formatter: (value: number) => value.toFixed(1) + '%'
-      }
+    {
+      label: 'GC Time',
+      percent: efficiency?.overheadPercentage ?? 0,
+      color: ChartColors.chartColor('color-amber')
     }
-  } as ApexCharts.ApexOptions;
-
-  if (efficiencyChart) {
-    efficiencyChart.destroy();
-  }
-
-  efficiencyChart = new ApexCharts(chartElement, options);
-  efficiencyChart.render();
-};
+  ];
+  return {
+    series: slices.map(slice => slice.percent),
+    labels: slices.map(slice => slice.label),
+    colors: slices.map(slice => slice.color),
+    legendItems: slices.map(({ label, percent, color }) => ({
+      label,
+      color,
+      value: formatShare(percent)
+    })),
+    totalLabel: 'Throughput',
+    totalValue: formatShare(slices[0].percent)
+  };
+});
 
 // Deep-tuning tab data, loaded lazily on first visit so the main page stays fast.
 const tenuringData = ref<TenuringData | null>(null);
@@ -1420,69 +1304,27 @@ const loadTenuringData = async () => {
       console.error('Error loading tenuring data:', err);
     }
   }
-  createTenuringChart();
 };
 
-// Stacked-bar of surviving bytes per survivor age, one bar per collection. Each distinct age
-// becomes a series so ApexCharts stacks them; gcId is the category axis.
-const createTenuringChart = async () => {
+// Surviving bytes per survivor age, one bar per collection. Each distinct age is a series, so that
+// the ages stack; the GC id is the category.
+const tenuringOption = computed(() => {
   const gcs = tenuringData.value?.gcs ?? [];
-  if (gcs.length === 0) {
-    return;
-  }
-
-  await nextTick();
-  const chartElement = document.getElementById('gc-tenuring-stacked-chart');
-  if (!chartElement) {
-    return;
-  }
-
   const ages = [...new Set(gcs.flatMap(gc => gc.buckets.map(bucket => bucket.age)))].sort(
     (a, b) => a - b
   );
-  const series = ages.map(age => ({
-    name: `Age ${age}`,
-    data: gcs.map(gc => gc.buckets.find(bucket => bucket.age === age)?.sizeBytes ?? 0)
-  }));
-
-  const options = {
-    chart: {
-      type: 'bar' as const,
-      height: 380,
-      stacked: true,
-      fontFamily: 'inherit',
-      toolbar: { show: false }
-    },
-    series,
-    plotOptions: {
-      bar: { horizontal: false, columnWidth: '70%' }
-    },
-    dataLabels: { enabled: false },
-    xaxis: {
-      categories: gcs.map(gc => gc.gcId),
-      title: { text: 'GC ID', style: { fontSize: '12px' } },
-      labels: { style: { fontSize: '10px' } }
-    },
-    yaxis: {
-      title: { text: 'Surviving Bytes', style: { fontSize: '12px' } },
-      labels: {
-        style: { fontSize: '10px' },
-        formatter: (value: number) => FormattingService.formatBytesShort(value)
-      }
-    },
-    legend: { position: 'bottom' as const },
-    tooltip: {
-      y: { formatter: (value: number) => FormattingService.formatBytes(value) }
-    },
-    grid: { borderColor: '#e7e7e7', strokeDashArray: 3 }
-  } as ApexCharts.ApexOptions;
-
-  if (tenuringChart) {
-    tenuringChart.destroy();
-  }
-  tenuringChart = new ApexCharts(chartElement, options);
-  tenuringChart.render();
-};
+  return stackedBytesOption({
+    categories: gcs.map(gc => String(gc.gcId)),
+    series: ages.map(age => ({
+      name: `Age ${age}`,
+      values: gcs.map(gc => gc.buckets.find(bucket => bucket.age === age)?.sizeBytes ?? 0)
+    })),
+    categoryTitle: 'GC ID',
+    valueTitle: 'Surviving Bytes',
+    formatAxis: value => FormattingService.formatBytesShort(value),
+    format: value => FormattingService.formatBytes(value)
+  });
+});
 
 const loadIhopData = async () => {
   if (ihopData.value) {
@@ -1526,13 +1368,9 @@ const loadPlabData = async () => {
   }
 };
 
-// Re-render the relevant chart when the user switches into a chart-backed tab.
+// The deep-tuning tabs load their data when they are first opened.
 watch(activeTab, newId => {
-  if (newId === 'distribution') {
-    createDistributionChart();
-  } else if (newId === 'efficiency') {
-    createEfficiencyChart();
-  } else if (newId === 'tenuring') {
+  if (newId === 'tenuring') {
     loadTenuringData();
   } else if (newId === 'ihop') {
     loadIhopData();
@@ -1557,15 +1395,6 @@ const loadGCData = async () => {
 
     // Load overview data from API
     gcOverviewData.value = await client.getOverview();
-
-    // Wait for DOM updates
-    await nextTick();
-
-    // Create the distribution chart by default since it's the first tab
-    // Use a timeout to ensure the DOM is fully rendered
-    setTimeout(() => {
-      createDistributionChart();
-    }, 100);
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Unknown error occurred';
     console.error('Error loading GC data:', err);
@@ -1577,19 +1406,6 @@ const loadGCData = async () => {
 onMounted(() => {
   if (!gcNotRecorded.value) {
     loadGCData();
-  }
-});
-
-onUnmounted(() => {
-  // Cleanup charts
-  if (distributionChart) {
-    distributionChart.destroy();
-  }
-  if (efficiencyChart) {
-    efficiencyChart.destroy();
-  }
-  if (tenuringChart) {
-    tenuringChart.destroy();
   }
 });
 </script>
